@@ -1,0 +1,432 @@
+/**
+ * stakwork/client between two boxes, linked as Stadeum links them
+ * (stakwork/stakwork `customers.md`):
+ *
+ *   S, Stakwork's box: stakwork/stakwork installed (STAKWORK_DIR), with
+ *     Acme as a customer, Acme's skills, and a worker, Ann.
+ *   A, Acme's box: this package installed by Jo, Acme's admin there, with
+ *     Acme's workflows: one that asks, the checks, and the one a scanned
+ *     dissertation starts.
+ *
+ * The link, both ways: S mints a person token for the apps alone for
+ * `acme` (Acme's account on S), and A keeps it as its record for S
+ * (`stakwork`); A mints one for `stakwork` (Stakwork's account on A), and S
+ * keeps it as its record for A (`acme`). Neither box holds a peer key.
+ *
+ * Both boxes are in one process, so they share STRUT_API_KEY: a token
+ * either mints would also verify on the other. Every token here is used
+ * only on the box that minted it, so nothing leans on that.
+ *
+ *   STRUT_DIR=../strut STAKWORK_DIR=../stakwork node strut.mjs test
+ */
+import { after, before, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const STRUT = resolve(process.env["STRUT_DIR"] ?? "../strut");
+const STAKWORK = resolve(process.env["STAKWORK_DIR"] ?? "../stakwork");
+for (const k of ["GITHUB_TOKEN", "GH_TOKEN"]) delete process.env[k];
+const KEY = "stakwork-client-key";
+process.env["STRUT_API_KEY"] = KEY;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const from = async <T = any>(path: string): Promise<T> => (await import(pathToFileURL(join(STRUT, "src", path)).href)) as T;
+const HERE = resolve(".");
+const CLIENT = "stakwork/client";
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const b64 = (text: string) => Buffer.from(text).toString("base64");
+
+/** A run's own files: what its `human` step names for the worker. */
+const WRITE_FILES = `import { z, defineStep } from "strut";
+export default defineStep({
+  type: "write-files",
+  input: z.object({ files: z.record(z.string(), z.string()) }),
+  output: z.any(),
+  async run(cfg, ctx) {
+    for (const [path, text] of Object.entries(cfg.files)) await ctx.services.artifacts.write(ctx.runId, path, text);
+    return { written: Object.keys(cfg.files) };
+  },
+});
+`;
+/** A model's stand-in for Acme's pet check: it opens each file it was
+ *  handed, in its own run, and sends back a blurry photo. */
+const LOOKS = `import { z, defineStep } from "strut";
+export default defineStep({
+  type: "looks",
+  input: z.object({ answer: z.any(), attachments: z.array(z.any()) }),
+  output: z.any(),
+  async run(cfg, ctx) {
+    for (const a of cfg.attachments) {
+      const text = Buffer.from(await ctx.services.artifacts.read(ctx.runId, a.path)).toString();
+      if (text.includes("blurry")) return { ok: false, why: "The photo is blurry: take it again" };
+    }
+    return cfg.answer?.same === true || cfg.answer?.same === false ? { ok: true } : { ok: false, why: "Say whether they are the same pet" };
+  },
+});
+`;
+/** A model's stand-in for Acme's title-page check: the first page must be the title page. */
+const TITLE_PAGE = `import { z, defineStep } from "strut";
+export default defineStep({
+  type: "title-page",
+  input: z.object({ attachments: z.array(z.any()) }),
+  output: z.any(),
+  async run(cfg, ctx) {
+    const first = cfg.attachments[0];
+    if (!first) return { ok: false, why: "No pages" };
+    const text = Buffer.from(await ctx.services.artifacts.read(ctx.runId, first.path)).toString();
+    return text.startsWith("Title:") ? { ok: true } : { ok: false, why: "Start with the title page" };
+  },
+});
+`;
+
+describe("stakwork/client: a customer's box and Stakwork's", () => {
+  const roots: string[] = [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Box = { strut: any; graph: any; url: string; name: string };
+  const boxes: Record<"S" | "A", Box> = {} as Record<"S" | "A", Box>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let engine: any, runSingleStep: any;
+  const tokens = { acmeOnS: "", stakworkOnA: "" };
+
+  const admin = { authorization: `Bearer ${KEY}`, "content-type": "application/json" };
+  /** A request to a box with its deployment key, as `as` when given. */
+  const req = async (box: Box, path: string, o: { method?: string; as?: string; body?: unknown } = {}) => {
+    const res = await box.strut.app.request(path, {
+      method: o.method ?? "GET",
+      headers: { ...admin, ...(o.as ? { "x-strut-actor": o.as } : {}) },
+      ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : {}),
+    });
+    const text = await res.text();
+    return { status: res.status, text, json: () => JSON.parse(text) };
+  };
+  /** One step, as a page calls it: `who` signed in, `page` the app. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const step = async (box: Box, type: string, config: Record<string, unknown>, who: string, page?: { name: string; admin?: boolean }): Promise<any> => {
+    const r = await runSingleStep(type, box.strut.getRegistry(), box.strut.services, {
+      config,
+      literalConfig: true,
+      actor: who,
+      principal: who,
+      ...(page ? { app: { name: page.name, version: "v1", ...(page.admin ? { admin: true } : {}) } } : {}),
+    });
+    if (r.error) throw new Error(`${box.name} ${type}: ${r.error.message}`);
+    return r.output;
+  };
+  /** Stakwork's staff, on its admin's page. */
+  const staff = (type: string, config: Record<string, unknown>) => step(boxes.S, `stakwork/stakwork/${type}`, config, "ada", { name: "stakwork/stakwork/admin", admin: true });
+  /** A worker on Stakwork's box, on the worker's page. */
+  const worker = (who: string, type: string, config: Record<string, unknown>) => step(boxes.S, `stakwork/stakwork/${type}`, config, who);
+  /** Jo, Acme's admin, on the Stakwork link page on their box. */
+  const jo = (type: string, config: Record<string, unknown>) => step(boxes.A, `${CLIENT}/${type}`, config, "jo", { name: `${CLIENT}/link`, admin: true });
+  /** A package's own nodes on a box. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const nodes = async (box: Box, pkg: string, node_type: string, where: Record<string, unknown> = {}): Promise<any[]> =>
+    (await runSingleStep("graph/find", box.strut.getRegistry(), box.strut.services, { config: { node_type, where, limit: 500 }, literalConfig: true, package: pkg })).output.nodes;
+  const until = async <T>(read: () => Promise<T>, pred: (v: T) => boolean, what: string, ms = 15000): Promise<T> => {
+    const deadline = Date.now() + ms;
+    for (;;) {
+      const v = await read();
+      if (pred(v)) return v;
+      if (Date.now() > deadline) throw new Error(`${what}: not within ${ms} ms (last: ${JSON.stringify(v)?.slice(0, 600)})`);
+      await sleep(25);
+    }
+  };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const summary = (box: Box, workflow: string, runId: string): Promise<any> => box.strut.store.getRunSummary(workflow, runId);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ended = (box: Box, workflow: string, runId: string, ms?: number): Promise<any> =>
+    until(() => summary(box, workflow, runId), (s) => !!s && s.status !== "waiting" && s.status !== "running", `${box.name}: ${workflow}/${runId} ends`, ms);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const waiting = (box: Box, workflow: string, runId: string): Promise<any> => until(() => summary(box, workflow, runId), (s) => s?.status === "waiting", `${box.name}: ${workflow}/${runId} waits`);
+  const launch = async (box: Box, workflow: string, input: Record<string, unknown> = {}, as?: string): Promise<string> => {
+    const r = await req(box, `/workflows/${encodeURIComponent(workflow)}/run`, { method: "POST", as, body: { input } });
+    assert.equal(r.status, 202, `${box.name}: ${r.text}`);
+    return (r.json() as { runId: string }).runId;
+  };
+  const addStep = async (box: Box, name: string, code: string) => {
+    const r = await req(box, "/steps", { method: "POST", body: { name, code } });
+    assert.equal(r.status, 201, `${box.name}: ${r.text}`);
+  };
+  /** The task A handed out for a run, as S knows it (by its key). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const askOf = async (runId: string): Promise<any> =>
+    until(async () => (await nodes(boxes.A, CLIENT, "StakworkClientAsk", { run_id: runId }))[0], (n) => !!n?.properties.task, `A's ask for ${runId} is handed out`);
+  /** A's check-in, as its schedule runs it (as Jo, who installed the package). */
+  const checkIn = async () => {
+    const runId = await launch(boxes.A, `${CLIENT}/check-in`, {}, "jo");
+    const done = await ended(boxes.A, `${CLIENT}/check-in`, runId);
+    assert.equal(done.status, "success", JSON.stringify(done.error));
+    return done.output;
+  };
+  /** Ann takes the next task of a skill, and hands in an answer with files. */
+  const answers = async (who: string, got: { lease: string }, answer: unknown, files: Record<string, string>) =>
+    worker(who, "submit", { lease: got.lease, answer, attachments: Object.entries(files).map(([name, text]) => ({ name, mediaType: "text/plain", data: b64(text) })) });
+
+  before(async () => {
+    const { testBackends } = await from("graph/test-util.ts");
+    const { createStrut } = await from("createStrut.ts");
+    const { FileRunStore } = await from("store.ts");
+    const { kitForTests } = await from("test-util/app-kit.ts");
+    const { GraphWorkspaceStore } = await from("graph/workspace-store.ts");
+    ({ runSingleStep } = await from("run-step.ts"));
+    engine = testBackends().find((b: { kind: string }) => b.kind === "ladybug");
+    assert.equal(engine.skip, false, String(engine.skip));
+    const kit = await kitForTests();
+    for (const name of ["S", "A"] as const) {
+      const root = await mkdtemp(join(tmpdir(), `stakwork-client-${name}-`));
+      roots.push(root);
+      const graph = await engine.open();
+      const strut = await createStrut({
+        workspace: new GraphWorkspaceStore(graph, { materializeDir: join(root, "steps"), appsDir: join(root, "apps") }),
+        dataDir: root,
+        store: new FileRunStore(root),
+        kit,
+        enableMcp: true,
+        serveUi: false,
+        enableChat: false,
+        scheduler: false,
+        autoResume: false,
+        wakeDelayMs: 0,
+        concepts: { personal: false, claims: false },
+        views: true,
+        jamie: false,
+        knowledge: false,
+        earnings: false,
+        job: false,
+        orchestrator: false,
+        builder: false,
+        systemWorkflows: false,
+        browserWorkflows: false,
+        privacyWorkflows: false,
+        mediaWorkflows: false,
+        stt: false,
+      });
+      const url = `http://127.0.0.1:${await strut.listen(0, "127.0.0.1")}`;
+      boxes[name] = { strut, graph, url, name };
+    }
+    const { S, A } = boxes;
+
+    // S: Stakwork's package, Acme as a customer, and Acme's skills.
+    const installed = await req(S, "/packages/install", { method: "POST", as: "ada", body: { ref: `file:${STAKWORK}` } });
+    assert.equal(installed.status, 201, installed.text);
+    await staff("save-customer", { id: "acme", company: "Acme" });
+    await staff("save-skill", {
+      name: "pet-match",
+      owner: "acme",
+      answer: { type: "object", properties: { same: { type: "boolean" } } },
+      payOn: "ok",
+      attachments: { max: 2, types: ["text/plain"] },
+    });
+    await staff("save-skill", {
+      name: "scan-dissertation",
+      owner: "acme",
+      workersStart: true,
+      answer: { type: "object", properties: { title: { type: "string" } } },
+      payOn: "ok",
+      attachments: { max: 5, types: ["text/plain"] },
+    });
+
+    // A: this package, installed by Jo, Acme's admin, who owns its workflows.
+    const client = await req(A, "/packages/install", { method: "POST", as: "jo", body: { ref: `file:${HERE}` } });
+    assert.equal(client.status, 201, client.text);
+    for (const [name, code] of [["write-files", WRITE_FILES], ["looks", LOOKS], ["title-page", TITLE_PAGE]] as const) await addStep(A, name, code);
+    await A.strut.workspace.publishWorkflow("asks-pets", "v1", {
+      steps: [
+        { id: "photos", type: "write-files", config: { files: { "photos/lost.txt": "{{ input.lost }}, a brown dog" } } },
+        { id: "ask", type: "human", config: { task: "{{ input.skill }}", show: { lost: "{{ input.lost }}" }, files: ["photos/*.txt"] } },
+        { id: "done", type: "pack", config: { same: "{{ ask.answer.same }}", by: "{{ ask.by }}", files: "{{ ask.attachments }}" } },
+      ],
+    });
+    await A.strut.workspace.setWorkflowOwner("asks-pets", "jo");
+    await A.strut.workspace.publishWorkflow("pet-check", "v1", {
+      steps: [
+        { id: "files", type: `${CLIENT}/answer-files`, config: { first: 5 } },
+        { id: "said", type: "looks", config: { answer: "{{ input.answer }}", attachments: "{{ files.attachments }}" } },
+      ],
+    });
+    await A.strut.workspace.publishWorkflow("scan-check", "v1", {
+      steps: [
+        { id: "files", type: `${CLIENT}/answer-files`, config: { first: 1 } },
+        { id: "said", type: "title-page", config: { attachments: "{{ files.attachments }}" } },
+      ],
+    });
+    await A.strut.workspace.publishWorkflow("scan-flow", "v1", {
+      steps: [
+        { id: "scan", type: "human", config: { task: "scan-dissertation" } },
+        { id: "done", type: "pack", config: { title: "{{ scan.answer.title }}", by: "{{ scan.by }}", pages: "{{ scan.attachments }}" } },
+      ],
+    });
+    await A.strut.workspace.setWorkflowOwner("scan-flow", "jo");
+
+    // The link, both ways, with person tokens for the apps alone.
+    const mint = async (box: Box, actor: string) => {
+      const r = await req(box, "/peers/tokens", { method: "POST", body: { actor, apps: true } });
+      assert.equal(r.status, 200, r.text);
+      assert.equal((r.json() as { apps?: true }).apps, true);
+      return (r.json() as { token: string }).token;
+    };
+    tokens.acmeOnS = await mint(S, "acme");
+    tokens.stakworkOnA = await mint(A, "stakwork");
+    assert.equal((await req(A, "/peers/stakwork", { method: "PUT", body: { baseUrl: S.url, token: tokens.acmeOnS, label: "Stakwork" } })).status, 200);
+    assert.equal((await req(S, "/peers/acme", { method: "PUT", body: { baseUrl: A.url, token: tokens.stakworkOnA, label: "Acme" } })).status, 200);
+  });
+
+  after(async () => {
+    for (const box of Object.values(boxes)) {
+      await box.strut?.close?.().catch(() => {});
+      if (box.graph) await engine.close(box.graph).catch(() => {});
+    }
+    for (const root of roots) await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
+
+  it("the page: the link works, and Jo names each skill's workflows here", async () => {
+    const before = await jo("status", {});
+    assert.equal(before.link.ok, true, JSON.stringify(before.link));
+    assert.deepEqual(
+      before.skills.map((s: { name: string; workersStart: boolean; check: string | null }) => [s.name, s.workersStart, s.check]),
+      [
+        ["pet-match", false, null],
+        ["scan-dissertation", true, null],
+      ],
+    );
+    assert.deepEqual(await jo("save-skill", { name: "pet-match", check: "pet-check" }), { name: "pet-match", check: "pet-check", start: null });
+    assert.deepEqual(await jo("save-skill", { name: "scan-dissertation", check: "scan-check", start: "scan-flow" }), { name: "scan-dissertation", check: "scan-check", start: "scan-flow" });
+    await assert.rejects(jo("save-skill", { name: "pet-match", check: "no-such-flow" }), /unknown_workflow/);
+    // A member of Acme's box who is not its admin is refused, and so is Stakwork's account.
+    await assert.rejects(step(boxes.A, `${CLIENT}/status`, {}, "kim", { name: `${CLIENT}/link` }), /admin_only/);
+    await assert.rejects(step(boxes.A, `${CLIENT}/changed`, {}, "kim", { name: `${CLIENT}/link` }), /not_stakwork/);
+    const names = (await jo("workflows", {})).workflows.map((w: { name: string }) => w.name);
+    assert.ok(names.includes("pet-check") && names.includes("scan-flow"), names.join(", "));
+    assert.ok(!names.some((n: string) => n.startsWith(`${CLIENT}/`)), names.join(", "));
+  });
+
+  it("a run asks, a worker answers, the check sends it back once and then says OK, and the run goes on with the answer and its files", async () => {
+    const { S, A } = boxes;
+    const runId = await launch(A, "asks-pets", { skill: "pet-match", lost: "Rex" }, "jo");
+    await waiting(A, "asks-pets", runId);
+    const ask = await askOf(runId);
+
+    // Ann takes it on Stakwork's box: what the run showed, and its photo, came with it.
+    const got = await worker("ann", "next", { type: "pet-match" });
+    assert.ok(got.lease, JSON.stringify(got));
+    assert.deepEqual(got.show, { lost: "Rex" });
+    assert.deepEqual(got.files, ["lost.txt"]);
+    await answers("ann", got, { same: true }, { "photo.txt": "a blurry photo" });
+
+    // Acme's check sends it back.
+    const sentBack = await until(() => nodes(A, CLIENT, "StakworkClientCheck", { task: ask.properties.task }), (cs) => cs.some((c) => c.properties.status === "rejected"), "the check sends it back");
+    assert.equal(sentBack.find((c) => c.properties.status === "rejected").properties.why, "The photo is blurry: take it again");
+    assert.equal((await summary(A, "asks-pets", runId)).status, "waiting");
+
+    // Ann fixes it; the check says OK; the run goes on.
+    const fix = await until(() => worker("ann", "next", { lease: got.lease }), (n) => !!n?.lease, "the answer is back with Ann");
+    await answers("ann", fix, { same: true }, { "photo.txt": "a sharp photo" });
+    const done = await ended(A, "asks-pets", runId);
+    assert.equal(done.status, "success", JSON.stringify(done.error));
+    assert.equal(done.output.same, true);
+    assert.match(done.output.by, /^Worker /);
+    assert.doesNotMatch(done.output.by, /ann/);
+    assert.equal(done.output.files.length, 1);
+    const file = done.output.files[0];
+    assert.equal(file.name, "photo.txt");
+    // Kept as Stakwork's own package keeps an answer's file in a run: tasks/<task>/…
+    assert.ok(file.path.startsWith(`tasks/${ask.properties.task}/`) && file.path.split("tasks/").length === 2, file.path);
+    assert.equal(Buffer.from(await A.strut.services.artifacts.read(runId, file.path)).toString(), "a sharp photo");
+    const checks = await nodes(A, CLIENT, "StakworkClientCheck", { task: ask.properties.task });
+    assert.deepEqual(checks.map((c) => c.properties.status).sort(), ["ok", "rejected"]);
+    void S;
+  });
+
+  it("the dissertation scanner: a worker starts, hands in, the check says OK, and Acme's workflow starts with the pages", async () => {
+    const { A } = boxes;
+    const got = await worker("ann", "next", { type: "scan-dissertation" });
+    assert.ok(got.lease, JSON.stringify(got));
+    await answers("ann", got, { title: "On Lost Pets" }, { "p1.txt": "Title: On Lost Pets", "p2.txt": "Chapter 1" });
+    // The answer starts scan-flow on Acme's box, as its owner, and its first step is answered at once.
+    const start = await until(async () => (await nodes(A, CLIENT, "StakworkClientStart", {}))[0], (s) => s?.properties.status === "started", "Acme's workflow starts");
+    const done = await ended(A, "scan-flow", start.properties.run_id);
+    assert.equal(done.status, "success", JSON.stringify(done.error));
+    assert.equal(done.actor, "jo");
+    assert.equal(done.output.title, "On Lost Pets");
+    assert.match(done.output.by, /^Worker /);
+    assert.deepEqual(done.output.pages.map((p: { name: string }) => p.name), ["p1.txt", "p2.txt"]);
+    assert.equal(Buffer.from(await A.strut.services.artifacts.read(start.properties.run_id, done.output.pages[1].path)).toString(), "Chapter 1");
+    // Its check ran once, on Acme's box, and said OK.
+    const checks = await nodes(A, CLIENT, "StakworkClientCheck", { task: start.name });
+    assert.deepEqual(checks.map((c) => c.properties.status), ["ok"]);
+  });
+
+  it("Acme's box is down when a worker hands in: its check-in catches up", async () => {
+    const { S, A } = boxes;
+    const runId = await launch(A, "asks-pets", { skill: "pet-match", lost: "Tom" }, "jo");
+    await waiting(A, "asks-pets", runId);
+    const ask = await askOf(runId);
+    // Stakwork's box cannot reach Acme's.
+    assert.equal((await req(S, "/peers/acme", { method: "PUT", body: { baseUrl: "http://127.0.0.1:9", token: tokens.stakworkOnA, label: "Acme" } })).status, 200);
+    try {
+      const got = await worker("ann", "next", { type: "pet-match" });
+      assert.ok(got.lease, JSON.stringify(got));
+      await answers("ann", got, { same: false }, { "photo.txt": "a sharp photo of another dog" });
+      await sleep(300);
+      assert.deepEqual(await nodes(A, CLIENT, "StakworkClientCheck", { task: ask.properties.task }), [], "nothing reached Acme's box");
+      // The check-in finds the answer waiting, and the check says OK.
+      await checkIn();
+      await until(() => nodes(A, CLIENT, "StakworkClientCheck", { task: ask.properties.task }), (cs) => cs[0]?.properties.status === "ok", "the check says OK");
+      assert.equal((await summary(A, "asks-pets", runId)).status, "waiting");
+      // The next check-in finds it accepted, and the run goes on.
+      await checkIn();
+      const done = await ended(A, "asks-pets", runId);
+      assert.equal(done.status, "success", JSON.stringify(done.error));
+      assert.equal(done.output.same, false);
+    } finally {
+      assert.equal((await req(S, "/peers/acme", { method: "PUT", body: { baseUrl: A.url, token: tokens.stakworkOnA, label: "Acme" } })).status, 200);
+    }
+  });
+
+  it("a run that is cancelled cancels its task on Stakwork's box", async () => {
+    const { A } = boxes;
+    const runId = await launch(A, "asks-pets", { skill: "pet-match", lost: "Bo" }, "jo");
+    await waiting(A, "asks-pets", runId);
+    const ask = await askOf(runId);
+    const r = await req(A, `/workflows/asks-pets/runs/${runId}/cancel`, { method: "POST", as: "jo", body: {} });
+    assert.equal(r.status, 202, r.text);
+    await until(async () => (await nodes(A, CLIENT, "StakworkClientAsk", { name: ask.name }))[0]?.properties.status, (s) => s === "ended", "A's ask ends");
+    const task = await until(async () => (await nodes(boxes.S, "stakwork/stakwork", "StakworkTask", { name: ask.properties.task }))[0], (t) => t?.properties.status === "cancelled", "Stakwork's task is cancelled");
+    assert.equal(task.properties.status, "cancelled");
+    // Nobody is handed it.
+    assert.equal((await worker("ann", "next", { type: "pet-match" })).lease, undefined);
+  });
+
+  it("a skill that is not Acme's on Stakwork's box fails the step, saying why", async () => {
+    const { A } = boxes;
+    await staff("save-skill", { name: "house-skill", answer: { type: "object", properties: { ok: { type: "boolean" } } } });
+    for (const [skill, why] of [
+      ["house-skill", /not_yours/],
+      ["no-such-skill", /unknown_skill/],
+    ] as const) {
+      const runId = await launch(A, "asks-pets", { skill, lost: "Max" }, "jo");
+      const done = await ended(A, "asks-pets", runId);
+      assert.notEqual(done.status, "success");
+      assert.match(JSON.stringify(done.error), why);
+    }
+  });
+
+  it("the check-in with Stakwork's box out of reach says so on the page, and fails no run", async () => {
+    const { A, S } = boxes;
+    assert.equal((await req(A, "/peers/stakwork", { method: "PUT", body: { baseUrl: "http://127.0.0.1:9", token: tokens.acmeOnS, label: "Stakwork" } })).status, 200);
+    try {
+      const out = await checkIn();
+      assert.equal(out.ok, false);
+      const status = await jo("status", {});
+      assert.equal(status.link.ok, false);
+      assert.ok(status.link.error, JSON.stringify(status.link));
+      // What Jo named is still there.
+      assert.deepEqual(status.skills.find((s: { name: string }) => s.name === "pet-match")?.check, "pet-check");
+    } finally {
+      assert.equal((await req(A, "/peers/stakwork", { method: "PUT", body: { baseUrl: S.url, token: tokens.acmeOnS, label: "Stakwork" } })).status, 200);
+    }
+    assert.equal((await jo("status", {})).link.ok, true);
+  });
+});

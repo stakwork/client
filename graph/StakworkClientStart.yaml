@@ -1,0 +1,17 @@
+domain: stakwork_client
+type_description: A run started here for an answer to work a worker started on Stakwork's box
+attributes:
+  # Stakwork's task id: one run for an answer.
+  name: string
+  skill: string
+  # The workflow started, and its run.
+  workflow: "?string"
+  run_id: "?string"
+  # starting | started | failed
+  status: string
+  why: "?string"
+  made_at: float
+key_spec: name
+find_by: [name, workflow, status]
+embed: false
+untyped_search: false

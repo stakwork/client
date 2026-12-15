@@ -1,0 +1,27 @@
+name: stakwork/client/check
+description: Runs a skill's check on one answer from Stakwork, and sends what it said to Stakwork's box.
+input:
+  check: { type: string, description: "The answer's check, as this box records it" }
+steps:
+  # This run becomes the answer's check, and reads what the check is given.
+  - id: open
+    type: checking
+    config:
+      check: "{{ input.check }}"
+  # The skill's check, whatever it is: a model, several steps, a person.
+  - id: checked
+    type: subflow
+    config:
+      workflow: "{{ open.workflow }}"
+      input: "{{ open.subject }}"
+    options:
+      onError:
+        id: unchecked
+        type: pack
+        config:
+          error: "{{ $error.message }}"
+  - id: said
+    type: said
+    config:
+      check: "{{ input.check }}"
+      said: "{{ checked }}"

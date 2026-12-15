@@ -1,0 +1,18 @@
+domain: stakwork_client
+type_description: The link to Stakwork's box, as this box last found it
+attributes:
+  # The peer: stakwork.
+  name: string
+  # Stakwork's mark for "changed since", as JSON text: what its `changed`
+  # answered last.
+  since: "?string"
+  # When this box last asked, whether that worked, and why not.
+  checked_at: "?float"
+  ok: "?boolean"
+  error: "?string"
+  # When it last worked.
+  ok_at: "?float"
+key_spec: name
+find_by: [name]
+embed: false
+untyped_search: false

@@ -1,0 +1,10 @@
+{
+  "name": "stakwork-client",
+  "private": true,
+  "type": "module",
+  "description": "The stakwork/client strut package. Not an npm package: strut.yaml and its folders are the package.",
+  "scripts": {
+    "test": "node strut.mjs test",
+    "typecheck": "node strut.mjs typecheck"
+  }
+}

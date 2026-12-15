@@ -1,0 +1,33 @@
+domain: stakwork_client
+type_description: A task this box asked of Stakwork's workers, for one human step of a run here
+attributes:
+  # Its id here: a hash of the workflow, run and step path that asked, so
+  # the same ask made again is the same node. A run parks on it, and
+  # Stakwork's box knows the task by it (`ref`).
+  name: string
+  # The skill it asks for, by name.
+  skill: string
+  # The workflow, run and step here that asked it.
+  workflow: "?string"
+  run_id: "?string"
+  path: "?string"
+  # Stakwork's id for the task, once it is handed out.
+  task: "?string"
+  # handing (being handed to Stakwork) | open | accepted | ended
+  status: string
+  made_at: float
+  # The answer as JSON text, who gave it (a label, never a worker's name),
+  # and its files as saved in the run's files: [{ name, mediaType, size,
+  # path }] as JSON text.
+  answer: "?string"
+  by: "?string"
+  attachments: "?string"
+  # Copies: every copy's answer, each `by` a label, as JSON text.
+  answers: "?string"
+  # Why it ended without an answer.
+  why: "?string"
+  settled_at: "?float"
+key_spec: name
+find_by: [name, task, status, run_id]
+embed: false
+untyped_search: false
