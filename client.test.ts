@@ -319,6 +319,12 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     assert.deepEqual(await jo("save-skill", { name: "pet-match", check: "pet-check" }), { name: "pet-match", check: "pet-check", start: null });
     assert.deepEqual(await jo("save-skill", { name: "scan-dissertation", check: "scan-check", start: "scan-flow" }), { name: "scan-dissertation", check: "scan-check", start: "scan-flow" });
     await assert.rejects(jo("save-skill", { name: "pet-match", check: "no-such-flow" }), /unknown_workflow/);
+    // One Stakwork no longer has: listed while it names a workflow here, so the page can say so; gone once it names none.
+    assert.deepEqual(await jo("save-skill", { name: "gone-skill", check: "pet-check" }), { name: "gone-skill", check: "pet-check", start: null });
+    const gone = (await jo("status", {})).skills.find((s: { name: string }) => s.name === "gone-skill");
+    assert.deepEqual([gone?.atStakwork, gone?.check], [false, "pet-check"]);
+    await jo("save-skill", { name: "gone-skill", check: null });
+    assert.ok(!(await jo("status", {})).skills.some((s: { name: string }) => s.name === "gone-skill"), "an empty one Stakwork doesn't have is left out");
     // A member of Acme's box who is not its admin is refused, and so is Stakwork's account.
     await assert.rejects(step(boxes.A, `${CLIENT}/status`, {}, "kim", { name: `${CLIENT}/link` }), /admin_only/);
     await assert.rejects(step(boxes.A, `${CLIENT}/changed`, {}, "kim", { name: `${CLIENT}/link` }), /not_stakwork/);
