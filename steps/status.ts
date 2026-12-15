@@ -12,7 +12,7 @@ import { adminOnly } from "./_page.js";
 export default defineStep({
   type: "stakwork/client/status",
   effect: "read",
-  description: "Whether the link to Stakwork works, and each of this customer's skills with the workflow that checks its answers here and the one an answer starts (named here, or by the app that declared it). For this box's admins.",
+  description: "Whether the link to Stakwork works, and each of this customer's skills: whether Stakwork has it on, what it pays (`paySats`, for each page with `payPer: file`), how many of its tasks wait for a worker, are in hand, and wait for this box's OK (`tasks`), and the workflow that checks its answers here and the one an answer starts (named here, or by the app that declared it). For this box's admins.",
   input: z.object({}).passthrough(),
   output: z.any(),
   async run(_cfg, ctx) {
@@ -40,6 +40,10 @@ export default defineStep({
         workersStart: !!(s?.workersStart ?? s?.start),
         // Switched on at Stakwork: work an app declares arrives off, for Stakwork's staff to switch on.
         on: s?.enabled !== false,
+        // What it pays a worker, in sats: for each page (`payPer: file`) or each answer. Stakwork's to set.
+        ...(s ? { paySats: Number(s.paySats ?? 0), ...(s.payPer === "file" ? { payPer: "file" } : {}) } : {}),
+        // How many of its tasks wait for a worker, are in a worker's hands, and wait for this box's OK.
+        ...(s?.tasks ? { tasks: s.tasks } : {}),
         check: typeof p?.check === "string" && p.check ? p.check : null,
         start: typeof p?.start === "string" && p.start ? p.start : null,
         // The workflow the app that declared it names; `start` comes first.

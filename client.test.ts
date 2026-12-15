@@ -500,6 +500,54 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     assert.equal((await jo("status", {})).skills.find((s: { name: string }) => s.name === "scan-pages").start, null);
   });
 
+  it("the page shows Acme's work at Stakwork, its tasks and what it cost, and Jo accepts an answer that waits for Acme's OK", async () => {
+    const { A } = boxes;
+    // Work at Stakwork with no check here: an answer waits for Jo.
+    await staff("save-skill", { name: "pet-ok", owner: "acme", title: "Same pet, by hand", answer: { type: "object", properties: { same: { type: "boolean" } } }, payOn: "ok", paySats: 3, attachments: { max: 2, types: ["text/plain"] } });
+    const runId = await launch(A, "asks-pets", { skill: "pet-ok", lost: "Max" }, "jo");
+    await waiting(A, "asks-pets", runId);
+    const ask = await askOf(runId);
+    const id = ask.properties.task as string;
+
+    // Tasks: theirs, newest first, where each stands, and the run here it belongs to.
+    const listed = (await jo("tasks", { skill: "pet-ok" })).tasks;
+    assert.deepEqual(listed.map((t: { id: string; state: string; run?: unknown }) => [t.id, t.state, t.run]), [[id, "open", { workflow: "asks-pets", runId }]]);
+    const got = await worker("bea", "next", { type: "pet-ok" });
+    await answers("bea", got, { same: true }, { "photo.txt": "Max, sitting" });
+
+    // Work: on, what it pays, and one task waiting for Jo's OK.
+    const work = (await jo("status", {})).skills.find((s: { name: string }) => s.name === "pet-ok");
+    assert.deepEqual([work.on, work.paySats, work.payPer, work.tasks], [true, 3, undefined, { open: 0, working: 0, checking: 1 }]);
+
+    // One task: the worker by label, its page, and nothing said yet by a check here.
+    const one = await jo("task", { id });
+    assert.equal(one.task.state, "checking");
+    assert.deepEqual(one.run, { workflow: "asks-pets", runId });
+    assert.deepEqual(one.checks, []);
+    const lease = one.task.leases.find((l: { status: string }) => l.status === "judging");
+    assert.match(lease.worker, /^Worker [0-9a-f]{6}$/);
+    assert.equal(lease.checking, "pet-ok");
+    assert.doesNotMatch(JSON.stringify(one), /bea/);
+    assert.equal((await jo("task-file", { task: id, path: lease.attachments[0].path })).text, "Max, sitting");
+
+    // Jo decides: a send-back needs a reason; Accept, and the run goes on.
+    await assert.rejects(jo("review", { task: id, skill: "pet-ok", worker: lease.worker, verdict: "rejected" }), /bad_request: why/);
+    assert.equal((await jo("review", { task: id, skill: "pet-ok", worker: lease.worker, verdict: "ok" })).verdict, "accepted");
+    const done = await ended(A, "asks-pets", runId);
+    assert.equal(done.status, "success", JSON.stringify(done.error));
+    assert.equal((await jo("tasks", { skill: "pet-ok" })).tasks[0].state, "accepted");
+
+    // Spent: this month, what the answer paid the worker.
+    const spent = await jo("spent", {});
+    assert.equal(spent.months[0].month, new Date().toISOString().slice(0, 7));
+    assert.deepEqual(spent.months[0].skills.find((k: { skill: string }) => k.skill === "pet-ok"), { skill: "pet-ok", msat: 3000, answers: 1 });
+
+    // Acme's admins alone.
+    for (const type of ["tasks", "task", "task-file", "review", "spent"]) {
+      await assert.rejects(step(A, `${CLIENT}/${type}`, { id, task: id, path: "x", skill: "pet-ok", verdict: "ok" }, "kim", { name: `${CLIENT}/link` }), /admin_only/, type);
+    }
+  });
+
   it("the check-in with Stakwork's box out of reach says so on the page, and fails no run; a work page's publish fails", async () => {
     const { A, S } = boxes;
     assert.equal((await req(A, "/peers/stakwork", { method: "PUT", body: { baseUrl: "http://127.0.0.1:9", token: tokens.acmeOnS, label: "Stakwork" } })).status, 200);
