@@ -81,19 +81,19 @@ async function linkNode(ctx: any): Promise<Node> {
   return made;
 }
 
-/** One catch-up at a time on this box: a second waits for the first. */
+/** Accepted and ended tasks, one catch-up at a time on this box: a second
+ *  waits for the first, so an answer's files are brought in once. */
 let running: Promise<unknown> = Promise.resolve();
 
-/** Read what changed on Stakwork's box since the last look, and act on it.
- *  Never throws for the link: what went wrong is recorded on it, for the
- *  page. */
-export function catchUp(ctx: any): Promise<CaughtUp> {
-  const next = running.then(() => catchUpNow(ctx));
-  running = next.catch(() => undefined);
-  return next;
-}
-
-async function catchUpNow(ctx: any): Promise<CaughtUp> {
+/**
+ * Read what changed on Stakwork's box since the last look, and act on it.
+ * An answer that waits for OK has its check started at once, never behind
+ * another catch-up: its worker is waiting for the verdict, and a check is
+ * held by its node, so two catch-ups never start it twice. The rest waits
+ * its turn. Never throws for the link: what went wrong is recorded on it,
+ * for the page.
+ */
+export async function catchUp(ctx: any): Promise<CaughtUp> {
   const link = await linkNode(ctx);
   const since = json(link.properties.since);
   const now = Date.now();
@@ -105,14 +105,28 @@ async function catchUpNow(ctx: any): Promise<CaughtUp> {
     await edit(ctx, link.ref_id, { ok: false, error, checked_at: now });
     return { ok: false, changed: 0, errors: [], error };
   }
-  const tasks = Array.isArray(out?.tasks) ? out.tasks : [];
+  const tasks = (Array.isArray(out?.tasks) ? out.tasks : []).filter((t) => t?.id && t.skill);
   const errors: string[] = [];
+  for (const t of tasks.filter((t) => t.status === "waiting")) {
+    try {
+      await checkAnswer(ctx, t);
+    } catch (err) {
+      errors.push(`${t.skill} (${t.id}): ${whyOf(err)}`);
+    }
+  }
+  const next = running.then(() => theRest(ctx, link, now, out, tasks, errors));
+  running = next.catch(() => undefined);
+  return next;
+}
+
+async function theRest(ctx: any, link: Node, now: number, out: { at?: unknown }, tasks: Changed[], errors: string[]): Promise<CaughtUp> {
   // The next look reads again from the oldest settled or ended task that
   // could not be acted on (an answer that waits is listed every time).
   let from = typeof out?.at === "number" ? out.at : undefined;
   for (const t of tasks) {
     try {
-      await actOn(ctx, t);
+      if (t.status === "settled") await settled(ctx, t);
+      else if (ENDED.has(t.status)) await ended(ctx, t);
     } catch (err) {
       errors.push(`${t.skill} (${t.id}): ${whyOf(err)}`);
       if (typeof t.at === "number" && from !== undefined) from = Math.min(from, t.at);
@@ -132,14 +146,6 @@ async function catchUpNow(ctx: any): Promise<CaughtUp> {
     errors.length ? [] : ["error"],
   );
   return { ok: true, changed: tasks.length, errors };
-}
-
-/** Act on one changed task. */
-async function actOn(ctx: any, t: Changed): Promise<void> {
-  if (!t?.id || !t.skill) return;
-  if (t.status === "waiting") return checkAnswer(ctx, t);
-  if (t.status === "settled") return settled(ctx, t);
-  if (ENDED.has(t.status)) return ended(ctx, t);
 }
 
 // ── an answer waiting for OK: this box's check ──────────────────────────
