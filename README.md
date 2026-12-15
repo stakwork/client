@@ -36,14 +36,19 @@ boxes are its `customers-contract.md`.
 - **Check-in**: every minute, reads what changed since the last look, in
   case a call from Stakwork was missed.
 - **The page, "Stakwork"** (`stakwork/client/link`): a simple version of
-  Stakwork's own admin page, for this customer's work alone, read through
+  Stakwork's own admin page, built from that page's own parts (copied into
+  `apps/link/src/components`), for this customer's work alone, read through
   the link. Workers show by label, never by name.
   - **Work**: each kind of work at Stakwork, whether it is on there, what it
     pays per page or per answer, and how many of its tasks wait for a
     worker, are in progress, and wait for this box's OK.
-  - **Tasks**: newest first. One opens to its pages, its answer, what the
+  - **Tasks**: newest first, fifty to a page. One opens to its answer as
+    labelled fields (nothing when it is empty), its pages as a grid of
+    numbered thumbnails that open large with previous and next, what the
     check here said, and the run here it belongs to. One that waits for
-    this box's OK has Accept, and Send back with a reason.
+    this box's OK has Mark OK, and Send back with a reason. A thumbnail is
+    the page's small copy (at most 360 px), read through the link
+    (`task-file { small }`), so fifty pages are never fifty full pictures.
   - **Spent**: what the work paid Stakwork's workers, by month.
   - **Link**: whether the link works; and, under Workflows, for each skill
     the workflow that checks its answers and, for work workers start, the
