@@ -35,10 +35,19 @@ boxes are its `customers-contract.md`.
 - **`cancel`**: a cancelled run cancels its task on Stakwork.
 - **Check-in**: every minute, reads what changed since the last look, in
   case a call from Stakwork was missed.
-- **The Stakwork link page** (`stakwork/client/link`): whether the link
-  works, and for each skill whether it is on at Stakwork, the workflow that
-  checks its answers and, for work workers start, the workflow an answer
-  starts.
+- **The page, "Stakwork"** (`stakwork/client/link`): a simple version of
+  Stakwork's own admin page, for this customer's work alone, read through
+  the link. Workers show by label, never by name.
+  - **Work**: each kind of work at Stakwork, whether it is on there, what it
+    pays per page or per answer, and how many of its tasks wait for a
+    worker, are in progress, and wait for this box's OK.
+  - **Tasks**: newest first. One opens to its pages, its answer, what the
+    check here said, and the run here it belongs to. One that waits for
+    this box's OK has Accept, and Send back with a reason.
+  - **Spent**: what the work paid Stakwork's workers, by month.
+  - **Link**: whether the link works; and, under Workflows, for each skill
+    the workflow that checks its answers and, for work workers start, the
+    workflow an answer starts.
 
 ## A skill's workflows here
 
@@ -48,8 +57,8 @@ boxes are its `customers-contract.md`.
   Stakwork's own judges have.
 - **The workflow an answer starts** begins with the `human` step of that
   skill, and every other step comes after it. The work page names it
-  (`start:` in its `tasks:` block); one named on the link page comes
-  first.
+  (`start:` in its `tasks:` block); one named on the page (Link, Workflows)
+  comes first.
 
 ## The link
 

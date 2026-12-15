@@ -1,18 +1,27 @@
-# The Stakwork link: this box's page for the client package. Whether the
-# link to Stakwork's box works, and for each of this customer's skills the
-# workflow here that checks its answers and, for work workers start, the
-# workflow an answer starts. Its steps answer this box's admins alone.
+# Stakwork: this box's page for the client package, a simple version of
+# Stakwork's own admin page for this customer's work alone. Work (each kind
+# of work at Stakwork, whether Stakwork has it on, its pay, where its tasks
+# stand), Tasks (each one's pages, answer and what the check here said;
+# Accept, or Send back with a reason), Spent (by month), and Link (whether
+# the link works, and each skill's workflows here). Its steps answer this
+# box's admins alone, and read Stakwork's box through the link, which
+# answers for this customer's work alone, workers by label.
 #
 # Stakwork's box calls this app too, as its account here (`stakwork`, a
 # person token that opens only the apps): `changed`, which says one of its
 # tasks changed. That step answers Stakwork's account alone.
-title: Stakwork link
-description: Whether the link to Stakwork works, and the workflows each skill uses here.
+title: Stakwork
+description: Your work at Stakwork, its tasks, and what it cost.
 icon: link
 grants:
   workflows: []
   steps:
     - stakwork/client/status
+    - stakwork/client/tasks
+    - stakwork/client/task
+    - stakwork/client/task-file
+    - stakwork/client/review
+    - stakwork/client/spent
     - stakwork/client/workflows
     - stakwork/client/save-skill
     - stakwork/client/changed

@@ -1,5 +1,5 @@
 package: stakwork/client
-version: 0.2.0
+version: 0.3.0
 description: A customer's own box asks Stakwork's workers. Its human steps are handed to Stakwork, and the answers come back here.
 # The nodes of these kinds are this package's alone: what this box asked
 # Stakwork, the checks it ran, the runs it started, each skill's workflows
