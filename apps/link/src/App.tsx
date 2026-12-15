@@ -15,9 +15,11 @@ interface Skill {
   name: string;
   title?: string;
   atStakwork: boolean;
+  on: boolean;
   workersStart: boolean;
   check: string | null;
   start: string | null;
+  declaredStart: string | null;
 }
 interface Workflow {
   name: string;
@@ -83,11 +85,12 @@ function SkillRow({ skill, workflows }: { skill: Skill; workflows: Workflow[] })
     setStart(skill.start ?? "");
   }, [skill.check, skill.start]);
   const changed = check !== (skill.check ?? "") || start !== (skill.start ?? "");
+  const starts = skill.workersStart || !!skill.declaredStart;
   const save = async () => {
     setSaving(true);
     setError(null);
     try {
-      await client.run(STEP.save, { name: skill.name, check: check || null, ...(skill.workersStart ? { start: start || null } : {}) });
+      await client.run(STEP.save, { name: skill.name, check: check || null, ...(starts ? { start: start || null } : {}) });
       await qc.invalidateQueries({ queryKey: ["stakwork-link", "status"] });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -100,10 +103,12 @@ function SkillRow({ skill, workflows }: { skill: Skill; workflows: Workflow[] })
       <div className="flex items-center gap-2">
         <span className="font-medium">{skill.title ?? skill.name}</span>
         {skill.workersStart ? <Badge variant="secondary">Workers start it</Badge> : null}
-        {!skill.atStakwork ? <Badge variant="outline">Not found on Stakwork</Badge> : null}
+        {!skill.atStakwork ? <Badge variant="outline">Not found on Stakwork</Badge> : !skill.on ? <Badge variant="outline">Off at Stakwork</Badge> : null}
       </div>
       <Pick label="Checks its answers" value={check} onChange={setCheck} workflows={workflows} none="None" />
-      {skill.workersStart ? <Pick label="An answer starts" value={start} onChange={setStart} workflows={workflows} none="None" /> : null}
+      {starts ? (
+        <Pick label="An answer starts" value={start} onChange={setStart} workflows={workflows} none={skill.declaredStart ? `${skill.declaredStart} (the app's)` : "None"} />
+      ) : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <div>
         <Button size="sm" disabled={!changed || saving} onClick={() => void save()}>

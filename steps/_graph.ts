@@ -17,6 +17,13 @@ export interface Node {
   properties: Record<string, any>;
 }
 
+/** The workflow an accepted answer to a skill starts here: the one the link
+ *  page names, else the one its app declared (steps/declare.ts). */
+export function startOf(skill: Record<string, any> | undefined): string | undefined {
+  for (const w of [skill?.start, skill?.declared_start]) if (typeof w === "string" && w) return w;
+  return undefined;
+}
+
 /** Run one of strut's steps with this step's context. A graph step answers
  *  a refusal as text: here that is a throw. */
 export async function call(ctx: any, type: string, cfg: Record<string, unknown>): Promise<any> {

@@ -25,7 +25,7 @@
  *
  * The shapes are Stakwork's (stakwork/stakwork `customers-contract.md`).
  */
-import { ASK, CHECK, LINK, SKILL, START, byName, create, edit, find, json, type Node } from "./_graph.js";
+import { ASK, CHECK, LINK, SKILL, START, byName, create, edit, find, json, startOf, type Node } from "./_graph.js";
 import { CHECK_WORKFLOW, HANDING_MS, STARTING_MS, askId, askOf, hash, wake } from "./_asks.js";
 import { cancelAt } from "./_cancel.js";
 import { saveAnswerFiles, type Listed } from "./_files.js";
@@ -224,8 +224,8 @@ async function settled(ctx: any, t: Changed): Promise<void> {
  * out (steps/ask.ts).
  */
 async function startFor(ctx: any, t: Changed): Promise<void> {
-  const workflow = (await byName(ctx, SKILL, t.skill))?.properties.start;
-  if (typeof workflow !== "string" || !workflow) throw new Error(`no_start: no workflow here starts with an answer to ${t.skill}: name one on the Stakwork link page`);
+  const workflow = startOf((await byName(ctx, SKILL, t.skill))?.properties);
+  if (!workflow) throw new Error(`no_start: no workflow here starts with an answer to ${t.skill}: name one in the app's tasks: block (start) or on the Stakwork link page`);
   const now = Date.now();
   const made = await create(ctx, START, { name: t.id, skill: t.skill, workflow, status: "starting", made_at: now });
   let start = await byName(ctx, START, t.id);

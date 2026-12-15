@@ -7,8 +7,12 @@ attributes:
   # answer, attachments }, it says { ok, why? }.
   check: "?string"
   # For work workers start: the workflow an accepted answer starts here.
-  # Its first step is the human step of this skill.
+  # Its first step is the human step of this skill. Named on the link page;
+  # it comes before the app's (declared_start).
   start: "?string"
+  # The workflow the app that declared this work names (its tasks: block's
+  # `start`), kept when the app is published (steps/declare.ts).
+  declared_start: "?string"
 key_spec: name
 find_by: [name]
 embed: false

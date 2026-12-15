@@ -12,7 +12,7 @@ import { adminOnly } from "./_page.js";
 export default defineStep({
   type: "stakwork/client/status",
   effect: "read",
-  description: "Whether the link to Stakwork works, and each of this customer's skills with the workflow that checks its answers here and the one an answer starts. For this box's admins.",
+  description: "Whether the link to Stakwork works, and each of this customer's skills with the workflow that checks its answers here and the one an answer starts (named here, or by the app that declared it). For this box's admins.",
   input: z.object({}).passthrough(),
   output: z.any(),
   async run(_cfg, ctx) {
@@ -38,8 +38,12 @@ export default defineStep({
         // Gone from Stakwork, or the link is down: only what is kept here.
         atStakwork: !!s,
         workersStart: !!(s?.workersStart ?? s?.start),
+        // Switched on at Stakwork: work an app declares arrives off, for Stakwork's staff to switch on.
+        on: s?.enabled !== false,
         check: typeof p?.check === "string" && p.check ? p.check : null,
         start: typeof p?.start === "string" && p.start ? p.start : null,
+        // The workflow the app that declared it names; `start` comes first.
+        declaredStart: typeof p?.declared_start === "string" && p.declared_start ? p.declared_start : null,
       };
     });
     const k = kept?.properties ?? {};

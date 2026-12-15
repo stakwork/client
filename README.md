@@ -8,6 +8,14 @@ boxes are its `customers-contract.md`.
 
 ## What it does
 
+- **`declare`**: an app here that says `worker: stakwork/client` is a work
+  page for Stakwork's workers. When it is published, its `tasks:` block
+  goes to Stakwork (`declare-work`), where new work is the customer's,
+  switched off until Stakwork's staff switch it on and set its pay. A
+  refusal there, or a link that is down, fails the publish, saying why.
+  The page grants the worker steps under its `worker:`
+  (`stakwork/client/next`, `submit`, …): they run on Stakwork's box, where
+  it copies the page for its workers, so this package has none.
 - **`ask`** (strut's `human` step): hands the task to Stakwork (`hand-out`),
   with the run's files the step names, and the run waits. A skill that
   isn't the customer's fails the step, saying why. If Stakwork can't be
@@ -28,8 +36,9 @@ boxes are its `customers-contract.md`.
 - **Check-in**: every minute, reads what changed since the last look, in
   case a call from Stakwork was missed.
 - **The Stakwork link page** (`stakwork/client/link`): whether the link
-  works, and for each skill the workflow that checks its answers and, for
-  work workers start, the workflow an answer starts.
+  works, and for each skill whether it is on at Stakwork, the workflow that
+  checks its answers and, for work workers start, the workflow an answer
+  starts.
 
 ## A skill's workflows here
 
@@ -38,7 +47,9 @@ boxes are its `customers-contract.md`.
   with `stakwork/client/answer-files { first? | paths? }`, the same step
   Stakwork's own judges have.
 - **The workflow an answer starts** begins with the `human` step of that
-  skill, and every other step comes after it.
+  skill, and every other step comes after it. The work page names it
+  (`start:` in its `tasks:` block); one named on the link page comes
+  first.
 
 ## The link
 

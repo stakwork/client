@@ -29,6 +29,7 @@ export const ACCOUNT = "stakwork";
 export const STAKWORK_APP = "stakwork/stakwork/customer";
 /** Stakwork's steps, by their full types. */
 export const STAKWORK = {
+  declareWork: "stakwork/stakwork/declare-work",
   handOut: "stakwork/stakwork/hand-out",
   changed: "stakwork/stakwork/changed",
   cancelTask: "stakwork/stakwork/cancel-task",
