@@ -9,10 +9,14 @@ import { adminOnly } from "./_page.js";
  * box at once, so what it says about the link is now, beside what the last
  * check-in found.
  */
+/** A skill's settings here name a workflow: its check, what an answer starts, or what its app declared. */
+const namesWorkflow = (p: Record<string, unknown> | undefined): boolean =>
+  !!p && ["check", "start", "declared_start"].some((k) => typeof p[k] === "string" && !!p[k]);
+
 export default defineStep({
   type: "stakwork/client/status",
   effect: "read",
-  description: "Whether the link to Stakwork works, and each of this customer's skills: whether Stakwork has it on, what it pays (`paySats`, for each page with `payPer: file`), how many of its tasks wait for a worker, are in hand, and wait for this box's OK (`tasks`), and the workflow that checks its answers here and the one an answer starts (named here, or by the app that declared it). For this box's admins.",
+  description: "Whether the link to Stakwork works, and each of this customer's skills: whether Stakwork has it on, what it pays (`paySats`, for each page with `payPer: file`), how many of its tasks wait for a worker, are in hand, and wait for this box's OK (`tasks`), and the workflow that checks its answers here and the one an answer starts (named here, or by the app that declared it). One Stakwork no longer has is listed only while it names a workflow here. For this box's admins.",
   input: z.object({}).passthrough(),
   output: z.any(),
   async run(_cfg, ctx) {
@@ -28,7 +32,11 @@ export default defineStep({
       live = { ok: false, error: whyOf(err) };
     }
     const here = new Map(named.map((n) => [n.name!, n.properties]));
-    const names = [...new Set([...theirs.map((s) => String(s.name)), ...here.keys()])].sort();
+    // One Stakwork no longer has is listed only while it names a workflow here, so the page can say so;
+    // with the link down, every one kept here is listed, since nothing says which are gone.
+    const names = [...new Set([...theirs.map((s) => String(s.name)), ...here.keys()])]
+      .sort()
+      .filter((name) => !live.ok || theirs.some((x) => x.name === name) || namesWorkflow(here.get(name)));
     const skills = names.map((name) => {
       const s = theirs.find((x) => x.name === name);
       const p = here.get(name);
