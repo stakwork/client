@@ -1,0 +1,15 @@
+domain: stakwork_client
+type_description: A Stakwork skill's workflows on this box
+attributes:
+  # The skill's name, as Stakwork knows it.
+  name: string
+  # The workflow that checks its answers here: given { skill, task, show,
+  # answer, attachments }, it says { ok, why? }.
+  check: "?string"
+  # For work workers start: the workflow an accepted answer starts here.
+  # Its first step is the human step of this skill.
+  start: "?string"
+key_spec: name
+find_by: [name]
+embed: false
+untyped_search: false

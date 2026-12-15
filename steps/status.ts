@@ -1,0 +1,56 @@
+import { z, defineStep } from "strut";
+import { LINK, SKILL, byName, find } from "./_graph.js";
+import { PEER, STAKWORK, stakwork, whyOf } from "./_link.js";
+import { adminOnly } from "./_page.js";
+
+/**
+ * The page (apps/link): whether the link to Stakwork's box works, and each
+ * of this customer's skills there with its workflows here. Asks Stakwork's
+ * box at once, so what it says about the link is now, beside what the last
+ * check-in found.
+ */
+export default defineStep({
+  type: "stakwork/client/status",
+  effect: "read",
+  description: "Whether the link to Stakwork works, and each of this customer's skills with the workflow that checks its answers here and the one an answer starts. For this box's admins.",
+  input: z.object({}).passthrough(),
+  output: z.any(),
+  async run(_cfg, ctx) {
+    adminOnly(ctx, "status");
+    const [kept, named] = await Promise.all([byName(ctx, LINK, PEER), find(ctx, SKILL, {}, { orderBy: "name", limit: 500 })]);
+    let theirs: Array<Record<string, any>> = [];
+    let live: { ok: true } | { ok: false; error: string };
+    try {
+      const out = await stakwork(ctx, STAKWORK.skills, {});
+      theirs = Array.isArray(out?.skills) ? out.skills : [];
+      live = { ok: true };
+    } catch (err) {
+      live = { ok: false, error: whyOf(err) };
+    }
+    const here = new Map(named.map((n) => [n.name!, n.properties]));
+    const names = [...new Set([...theirs.map((s) => String(s.name)), ...here.keys()])].sort();
+    const skills = names.map((name) => {
+      const s = theirs.find((x) => x.name === name);
+      const p = here.get(name);
+      return {
+        name,
+        ...(s?.title ? { title: String(s.title) } : {}),
+        // Gone from Stakwork, or the link is down: only what is kept here.
+        atStakwork: !!s,
+        workersStart: !!(s?.workersStart ?? s?.start),
+        check: typeof p?.check === "string" && p.check ? p.check : null,
+        start: typeof p?.start === "string" && p.start ? p.start : null,
+      };
+    });
+    const k = kept?.properties ?? {};
+    return {
+      link: {
+        ...live,
+        ...(typeof k.checked_at === "number" ? { checkedAt: k.checked_at } : {}),
+        ...(typeof k.ok_at === "number" ? { okAt: k.ok_at } : {}),
+        ...(typeof k.error === "string" && k.error ? { lastError: k.error } : {}),
+      },
+      skills,
+    };
+  },
+});

@@ -1,0 +1,21 @@
+package: stakwork/client
+version: 0.1.0
+description: A customer's own box asks Stakwork's workers. Its human steps are handed to Stakwork, and the answers come back here.
+# The nodes of these kinds are this package's alone: what this box asked
+# Stakwork, the checks it ran, the runs it started, each skill's workflows
+# here, and the link's state.
+private:
+  domains: [stakwork_client]
+# It answers strut's `human` step here: steps/ask.ts, steps/settled.ts,
+# steps/cancel.ts. A box has one package that does.
+provides:
+  human:
+    ask: ask
+    settled: settled
+    cancel: cancel
+# Every minute: what Stakwork's box changed since the last look, in case a
+# call from it was missed (steps/check-in.ts). It runs as the workflow's
+# owner, the person who installed the package.
+schedules:
+  - workflow: check-in
+    trigger: { every: interval, minutes: 1 }

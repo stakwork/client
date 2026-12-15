@@ -1,0 +1,6 @@
+name: stakwork/client/check-in
+description: Reads what changed on Stakwork's box since the last look, and acts on it. Every minute.
+steps:
+  - id: check-in
+    type: check-in
+    config: {}

@@ -1,0 +1,95 @@
+name: checks
+
+# Every PR and every push to main: this package on a customer's box and
+# stakwork/stakwork on Stakwork's, two struts in one test (client.test.ts),
+# and the page's types. Strut is installed as its own CI installs it
+# (stakwork/strut .github/workflows/tests.yml): yarn.lock, no scripts, and
+# the kit's own install, which the page is built with.
+#
+# stakwork/stakwork is private: the secret STAKWORK_TOKEN reads it (a
+# fine-grained token with read access to its contents).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: client
+
+      # Which strut and which stakwork to test against: each one's branch
+      # with this pull request's branch name, when it has one (a change made
+      # in more than one repository at once), else main.
+      - name: Pick the branches
+        id: refs
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          STAKWORK_TOKEN: ${{ secrets.STAKWORK_TOKEN }}
+        run: |
+          if [ -z "$STAKWORK_TOKEN" ]; then echo "::error::the secret STAKWORK_TOKEN is not set: it reads stakwork/stakwork, which is private"; exit 1; fi
+          pick() {
+            ref=main
+            if [ "$BRANCH" != main ] && git ls-remote --exit-code --heads "$1" "$BRANCH" >/dev/null; then ref="$BRANCH"; fi
+            echo "$ref"
+          }
+          strut=$(pick https://github.com/stakwork/strut)
+          stakwork=$(pick "https://x-access-token:${STAKWORK_TOKEN}@github.com/stakwork/stakwork")
+          echo "strut=$strut" >> "$GITHUB_OUTPUT"
+          echo "stakwork=$stakwork" >> "$GITHUB_OUTPUT"
+          echo "strut branch: $strut, stakwork branch: $stakwork" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: stakwork/strut
+          ref: ${{ steps.refs.outputs.strut }}
+          path: strut
+
+      - uses: actions/checkout@v4
+        with:
+          repository: stakwork/stakwork
+          ref: ${{ steps.refs.outputs.stakwork }}
+          token: ${{ secrets.STAKWORK_TOKEN }}
+          path: stakwork
+
+      - uses: actions/setup-node@v4
+        with:
+          # As strut's own CI: its package.json wants node >= 24.22.1.
+          node-version: "24.22.1"
+          cache: yarn
+          cache-dependency-path: |
+            strut/yarn.lock
+            strut/kit/yarn.lock
+
+      - name: Install strut
+        working-directory: strut
+        run: |
+          yarn install --frozen-lockfile --ignore-scripts
+          yarn --cwd kit install --frozen-lockfile --ignore-scripts
+          echo "strut $(git rev-parse --short HEAD), stakwork $(git -C ../stakwork rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Type-check the page
+        working-directory: client
+        env:
+          STRUT_DIR: ${{ github.workspace }}/strut
+        run: npm run typecheck
+
+      - name: Test the package between two boxes
+        working-directory: client
+        env:
+          STRUT_DIR: ${{ github.workspace }}/strut
+          STAKWORK_DIR: ${{ github.workspace }}/stakwork
+        run: npm test

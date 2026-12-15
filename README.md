@@ -1,7 +1,67 @@
 # stakwork/client
 
-The strut package a Stakwork customer runs on their own Stadeum. It answers
-the `human` step there by handing the task to Stakwork's box, and brings the
-answer back.
+The strut package a Stakwork customer runs on their own Stadeum. A `human`
+step there names one of their skills; this package hands the task to
+Stakwork's box, where a worker takes it, and brings the answer back. The
+plan is `customers.md` in stakwork/stakwork, and the calls between the two
+boxes are its `customers-contract.md`.
 
-The plan is `customers.md` in stakwork/stakwork.
+## What it does
+
+- **`ask`** (strut's `human` step): hands the task to Stakwork (`hand-out`),
+  with the run's files the step names, and the run waits. A skill that
+  isn't the customer's fails the step, saying why. If Stakwork can't be
+  reached, the run keeps waiting and the check-in tries again.
+- **`changed`**: Stakwork's box calls it as its account here (`stakwork`)
+  whenever one of the customer's tasks changes. It reads Stakwork's
+  `changed` and acts on each task:
+  - **an answer waiting for OK**: if the skill names a check workflow
+    here, the check runs (`stakwork/client/check`) and its verdict goes
+    to Stakwork's `review`; without one, the customer marks it on the
+    Stakwork page;
+  - **accepted**: the answer's files are saved in the run that asked, and
+    the run goes on with the answer. For work a worker starts, the skill's
+    workflow here starts as its owner, and its first `human` step is
+    answered at once;
+  - **ended without an answer**: the run's `human` step fails, saying why.
+- **`cancel`**: a cancelled run cancels its task on Stakwork.
+- **Check-in**: every minute, reads what changed since the last look, in
+  case a call from Stakwork was missed.
+- **The Stakwork link page** (`stakwork/client/link`): whether the link
+  works, and for each skill the workflow that checks its answers and, for
+  work workers start, the workflow an answer starts.
+
+## A skill's workflows here
+
+- **A check** is given `{ skill, task, show, answer, attachments }` and
+  says `{ ok, why? }`. A step of it brings the answer's files into its run
+  with `stakwork/client/answer-files { first? | paths? }`, the same step
+  Stakwork's own judges have.
+- **The workflow an answer starts** begins with the `human` step of that
+  skill, and every other step comes after it.
+
+## The link
+
+Stadeum links the two boxes both ways with person tokens that open only the
+apps (strut's `POST /peers/tokens { actor, apps: true }`):
+
+- here, the peer `stakwork` holds a token for the customer's account on
+  Stakwork's box;
+- on Stakwork's box, the customer's peer record holds a token for the
+  account `stakwork` here.
+
+## Checks
+
+```bash
+STRUT_DIR=../strut STAKWORK_DIR=../stakwork npm test
+```
+
+```bash
+STRUT_DIR=../strut npm run typecheck
+```
+
+`npm test` runs `client.test.ts`: two struts in one process, Stakwork's
+package on one and this one on the other, linked as above. CI picks the
+branch of strut and of stakwork/stakwork with the pull request's branch
+name when there is one, else `main`. Reading stakwork/stakwork, which is
+private, takes the secret `STAKWORK_TOKEN`.

@@ -1,0 +1,34 @@
+domain: stakwork_client
+type_description: One answer from Stakwork checked here by the skill's check workflow
+attributes:
+  # Stakwork's task, the worker's label, when they handed it in, and the
+  # skill whose OK it waits on, hashed: one check an answer and skill,
+  # however often Stakwork's box lists it.
+  name: string
+  task: string
+  # The skill whose OK it waits on (Stakwork's `checking`), and the worker
+  # who handed it in, by their label.
+  skill: string
+  by: "?string"
+  # The workflow that checks it, and the run of stakwork/client/check that
+  # runs it.
+  workflow: "?string"
+  run_id: "?string"
+  # starting | checking | sending (said, and Stakwork's box has not heard
+  # yet) | ok | rejected | failed (the check could not say: the answer
+  # waits for someone to mark it on Stakwork's page)
+  status: string
+  # What it said: OK or not.
+  ok: "?boolean"
+  # What the check is given, as JSON text: what the worker was shown, the
+  # answer, and its files as Stakwork lists them.
+  show: "?string"
+  answer: "?string"
+  attachments: "?string"
+  # What the check said, or why it could not.
+  why: "?string"
+  made_at: float
+key_spec: name
+find_by: [name, task, run_id, status]
+embed: false
+untyped_search: false
