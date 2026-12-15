@@ -6,7 +6,8 @@
  *     Acme as a customer, Acme's skills, and a worker, Ann.
  *   A, Acme's box: this package installed by Jo, Acme's admin there, with
  *     Acme's workflows: one that asks, the checks, and the one a scanned
- *     dissertation starts.
+ *     dissertation starts; and, in the last tests, a work page of Acme's
+ *     (`worker: stakwork/client`) whose work goes to S as it is published.
  *
  * The link, both ways: S mints a person token for the apps alone for
  * `acme` (Acme's account on S), and A keeps it as its record for S
@@ -21,7 +22,7 @@
  */
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -37,6 +38,22 @@ const HERE = resolve(".");
 const CLIENT = "stakwork/client";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const b64 = (text: string) => Buffer.from(text).toString("base64");
+/** What a worker's page calls, by job (strut's kit, WORKER_JOBS), but `withdraw`: a work page of Acme's grants these under its `worker:`. */
+const WORKER_JOBS = ["next", "save", "submit", "skip", "file", "history", "me", "list"];
+/** A work page of Acme's, as an app.yaml: Stakwork's workers answer it, and `tasks` is its work. */
+const workPage = (tasks: string) =>
+  [
+    "title: Acme scanner",
+    "icon: camera",
+    `worker: ${CLIENT}`,
+    "permissions: [camera]",
+    "grants:",
+    "  workflows: []",
+    "  steps:",
+    ...WORKER_JOBS.map((job) => `    - ${CLIENT}/${job}`),
+    "tasks:",
+    tasks,
+  ].join("\n");
 
 /** A run's own files: what its `human` step names for the worker. */
 const WRITE_FILES = `import { z, defineStep } from "strut";
@@ -144,6 +161,14 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     const r = await req(box, `/workflows/${encodeURIComponent(workflow)}/run`, { method: "POST", as, body: { input } });
     assert.equal(r.status, 202, `${box.name}: ${r.text}`);
     return (r.json() as { runId: string }).runId;
+  };
+  /** Publish an app of the box's own from its app.yaml, as a person does: what strut's publish answers. */
+  const publishApp = async (box: Box, name: string, yaml: string): Promise<{ ok: true; warnings?: string[] } | { ok: false; errors: string[] }> => {
+    const dir = join(roots[0]!, `app-${box.name}-${name}-${Date.now()}`);
+    await mkdir(join(dir, "src"), { recursive: true });
+    await writeFile(join(dir, "app.yaml"), yaml);
+    await writeFile(join(dir, "src", "App.tsx"), `export default function App() { return <main>${name}</main>; }\n`);
+    return box.strut.apps.publish(dir, name, { surface: "person" });
   };
   const addStep = async (box: Box, name: string, code: string) => {
     const r = await req(box, "/steps", { method: "POST", body: { name, code } });
@@ -413,7 +438,69 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     }
   });
 
-  it("the check-in with Stakwork's box out of reach says so on the page, and fails no run", async () => {
+  it("a work page of Acme's declares its work as it is published: Acme's on Stakwork's box, switched off; a refusal there fails the publish", async () => {
+    const { A } = boxes;
+    const published = await publishApp(
+      A,
+      "acme-scanner",
+      workPage("  scan-pages:\n    title: Scan the pages\n    answer: { type: object, properties: { title: { type: string } } }\n    attachments: { max: 5, types: [text/plain] }\n    start: pages-flow"),
+    );
+    assert.ok(published.ok, published.ok ? "" : published.errors.join("\n"));
+    // The page grants the worker steps under its `worker:`, which run on Stakwork's box: strut here neither refuses nor warns of them.
+    const warned = (published.warnings ?? []).filter((w) => WORKER_JOBS.some((job) => w.includes(`${CLIENT}/${job}`)) || w.startsWith("grants"));
+    assert.deepEqual(warned, [], (published.warnings ?? []).join("\n"));
+    const made = (await staff("skills", {})).skills.find((k: { name: string }) => k.name === "scan-pages");
+    assert.deepEqual(
+      [made.title, made.enabled, made.open, made.paySats, made.owner, made.workersStart, made.app],
+      ["Scan the pages", false, false, 0, "acme", true, { name: "acme-scanner", title: "Acme scanner", peer: "acme" }],
+    );
+    // Acme's page lists it, off, with the workflow the app names, and nothing named on the page.
+    const listed = (await jo("status", {})).skills.find((s: { name: string }) => s.name === "scan-pages");
+    assert.deepEqual([listed.atStakwork, listed.on, listed.workersStart, listed.start, listed.declaredStart], [true, false, true, null, "pages-flow"]);
+    // Published again as it is: nothing new.
+    const again = await publishApp(A, "acme-scanner", workPage("  scan-pages:\n    title: Scan the pages\n    start: pages-flow"));
+    assert.ok(again.ok, again.ok ? "" : again.errors.join("\n"));
+    // Refused there, refused here, and nothing is written: the house's work, and what Stakwork's staff decide.
+    await staff("save-skill", { name: "house-pages", answer: { type: "object", properties: {} } });
+    const house = await publishApp(A, "acme-taker", workPage("  house-pages:\n    title: Mine now"));
+    assert.equal(house.ok, false);
+    assert.match(house.ok ? "" : house.errors.join("\n"), /house-pages: not_yours/);
+    assert.equal((await staff("skills", {})).skills.find((k: { name: string }) => k.name === "house-pages").title, undefined);
+    const paid = await publishApp(A, "acme-scanner", workPage("  scan-pages:\n    paySats: 500"));
+    assert.equal(paid.ok, false);
+    assert.match(paid.ok ? "" : paid.errors.join("\n"), /paySats/);
+    assert.equal((await staff("skills", {})).skills.find((k: { name: string }) => k.name === "scan-pages").paySats, 0);
+  });
+
+  it("work the page declared with start: once Stakwork's staff switch it on, a worker's answer starts that workflow here, with nothing named on the link page", async () => {
+    const { A } = boxes;
+    await A.strut.workspace.publishWorkflow("pages-flow", "v1", {
+      steps: [
+        { id: "scan", type: "human", config: { task: "scan-pages" } },
+        { id: "done", type: "pack", config: { title: "{{ scan.answer.title }}", pages: "{{ scan.attachments }}" } },
+      ],
+    });
+    await A.strut.workspace.setWorkflowOwner("pages-flow", "jo");
+    await staff("save-skill", { name: "scan-pages", enabled: true, open: true });
+    assert.equal((await jo("status", {})).skills.find((s: { name: string }) => s.name === "scan-pages").on, true);
+    const got = await worker("bea", "next", { type: "scan-pages" });
+    assert.ok(got.lease, JSON.stringify(got));
+    await answers("bea", got, { title: "On Maps" }, { "p1.txt": "Title: On Maps" });
+    const start = await until(
+      async () => (await nodes(A, CLIENT, "StakworkClientStart", { workflow: "pages-flow" }))[0],
+      (s) => s?.properties.status === "started",
+      "the workflow the app names starts",
+    );
+    assert.equal(start.properties.skill, "scan-pages");
+    const done = await ended(A, "pages-flow", start.properties.run_id);
+    assert.equal(done.status, "success", JSON.stringify(done.error));
+    assert.equal(done.actor, "jo");
+    assert.equal(done.output.title, "On Maps");
+    assert.deepEqual(done.output.pages.map((p: { name: string }) => p.name), ["p1.txt"]);
+    assert.equal((await jo("status", {})).skills.find((s: { name: string }) => s.name === "scan-pages").start, null);
+  });
+
+  it("the check-in with Stakwork's box out of reach says so on the page, and fails no run; a work page's publish fails", async () => {
     const { A, S } = boxes;
     assert.equal((await req(A, "/peers/stakwork", { method: "PUT", body: { baseUrl: "http://127.0.0.1:9", token: tokens.acmeOnS, label: "Stakwork" } })).status, 200);
     try {
@@ -424,6 +511,10 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
       assert.ok(status.link.error, JSON.stringify(status.link));
       // What Jo named is still there.
       assert.deepEqual(status.skills.find((s: { name: string }) => s.name === "pet-match")?.check, "pet-check");
+      // A work page published now fails, saying so: its work would not reach Stakwork.
+      const down = await publishApp(A, "acme-scanner", workPage("  scan-pages:\n    title: Scan every page"));
+      assert.equal(down.ok, false);
+      assert.match(down.ok ? "" : down.errors.join("\n"), /could not be reached/);
     } finally {
       assert.equal((await req(A, "/peers/stakwork", { method: "PUT", body: { baseUrl: S.url, token: tokens.acmeOnS, label: "Stakwork" } })).status, 200);
     }
