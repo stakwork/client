@@ -13,6 +13,21 @@
 title: Stakwork
 description: Your work at Stakwork, its tasks, and what it cost.
 icon: link
+# Taken on a local strut with Stakwork's box beside it (a 50-page scan
+# waiting for this box's OK, its answer empty; a one-page answer with fields).
+screenshots:
+  - file: screenshots/work.png
+    caption: Work
+  - file: screenshots/tasks.png
+    caption: Tasks
+  - file: screenshots/scan-to-check.png
+    caption: A 50-page scan to check
+  - file: screenshots/page.png
+    caption: One page large
+  - file: screenshots/answer.png
+    caption: An answer with fields
+  - file: screenshots/spent.png
+    caption: Spent
 grants:
   workflows: []
   steps:

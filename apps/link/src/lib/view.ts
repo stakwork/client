@@ -1,0 +1,205 @@
+// What the page's screens share: the shapes Stakwork's box answers through
+// this package's steps, and how a value reads. Copied from Stakwork's own
+// admin page (stakwork/stakwork apps/admin/src/lib/view.ts), so the two
+// read the same; a page cannot import across repositories.
+
+/** The steps the page calls: this package's, which read Stakwork's box through the link. */
+export const STEP = {
+  status: "stakwork/client/status",
+  workflows: "stakwork/client/workflows",
+  save: "stakwork/client/save-skill",
+  tasks: "stakwork/client/tasks",
+  task: "stakwork/client/task",
+  file: "stakwork/client/task-file",
+  review: "stakwork/client/review",
+  spent: "stakwork/client/spent",
+} as const;
+
+export interface Status {
+  link: { ok: boolean; error?: string; checkedAt?: number; okAt?: number; lastError?: string };
+  skills: Skill[];
+}
+export interface Skill {
+  name: string;
+  title?: string;
+  atStakwork: boolean;
+  on: boolean;
+  workersStart: boolean;
+  paySats?: number;
+  payPer?: "file";
+  tasks?: { open: number; working: number; checking: number };
+  check: string | null;
+  start: string | null;
+  declaredStart: string | null;
+}
+export interface Workflow {
+  name: string;
+  description?: string;
+}
+/** A file a worker sent or saved, as Stakwork's box lists it. */
+export interface SentFile {
+  name: string;
+  mediaType: string;
+  size?: number;
+  path: string;
+}
+/** One file read through `task-file`: its text, or its bytes. */
+export interface TaskFile {
+  path: string;
+  mediaType: string;
+  text?: string;
+  base64?: string;
+  bytes?: number;
+  truncated?: boolean;
+  small?: boolean;
+}
+export interface Lease {
+  id: string;
+  worker: string;
+  status: string;
+  taken: number;
+  ended?: number;
+  handed?: number;
+  answer?: unknown;
+  attachments?: SentFile[];
+  judged?: number;
+  judgedBy?: string;
+  why?: string;
+  checking?: string;
+}
+export type State = "open" | "working" | "checking" | "returned" | "accepted" | "ended";
+export interface Task {
+  id: string;
+  skill: string;
+  state: State;
+  show?: unknown;
+  created: number;
+  settledAt?: number;
+  answer?: unknown;
+  by?: string;
+  why?: string;
+  attachments?: SentFile[];
+  leases: Lease[];
+  run?: { workflow: string; runId: string };
+}
+export interface Check {
+  status: string;
+  ok?: boolean;
+  why?: string;
+  at: number;
+}
+export interface Spent {
+  months: Array<{ month: string; msat: number; answers: number; skills: Array<{ skill: string; msat: number; answers: number }> }>;
+  msat: number;
+}
+
+/** Where a task stands, in words. */
+export const STATE_WORDS: Record<State, string> = {
+  open: "Waiting for a worker",
+  working: "In progress",
+  checking: "To check",
+  returned: "Sent back",
+  accepted: "Accepted",
+  ended: "Ended",
+};
+
+/** A file the page draws as a picture: an image's media type, or its extension. */
+export function isPicture(path: string, mediaType?: string): boolean {
+  return mediaType ? mediaType.startsWith("image/") : /\.(png|jpe?g|gif|webp|avif)$/i.test(path);
+}
+
+/** How many pages, in words: `5 pages`. */
+export function pagesText(n: number): string {
+  return `${n.toLocaleString("en-US")} ${n === 1 ? "page" : "pages"}`;
+}
+
+/** A key as a label: `posted_by` → "Posted by". */
+export function labelOf(key: string): string {
+  const words = key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** An answer's plain fields with a value, as label and text. */
+export function answerFields(answer: unknown): Array<[string, string]> {
+  if (!answer || typeof answer !== "object" || Array.isArray(answer)) return [];
+  const out: Array<[string, string]> = [];
+  for (const [k, v] of Object.entries(answer as Record<string, unknown>)) {
+    if (typeof v === "string" ? v.trim() : typeof v === "number" || typeof v === "boolean") out.push([k, typeof v === "boolean" ? (v ? "Yes" : "No") : String(v)]);
+  }
+  return out;
+}
+
+/** Whether an answer holds anything worth showing: a value, or something nested. */
+export function hasAnswer(answer: unknown): boolean {
+  if (answer === undefined || answer === null) return false;
+  if (typeof answer !== "object") return String(answer).trim() !== "";
+  if (Array.isArray(answer)) return answer.length > 0;
+  return Object.values(answer as Record<string, unknown>).some((v) => v !== null && v !== undefined && (typeof v !== "string" || v.trim() !== "") && (typeof v !== "object" || hasAnswer(v)));
+}
+
+/** Whether an answer has a value deeper than a line: a list, a group. */
+export function nestedAnswer(answer: unknown): boolean {
+  if (!answer || typeof answer !== "object") return false;
+  if (Array.isArray(answer)) return true;
+  return Object.values(answer as Record<string, unknown>).some((v) => v !== null && typeof v === "object" && hasAnswer(v));
+}
+
+/** A moment, short: today's as a time, another day's as a date and time. */
+export function fmtWhen(at: number, now = Date.now()): string {
+  const d = new Date(at);
+  const same = new Date(now).toDateString() === d.toDateString();
+  return same ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+/** An amount in sats, from msat. */
+export function fmtSats(msat: number): string {
+  const sats = msat / 1000;
+  const shown = Math.abs(sats) >= 100 ? Math.round(sats) : Math.round(sats * 1000) / 1000;
+  return `${shown.toLocaleString("en-US", { maximumFractionDigits: 3 })} sat${shown === 1 ? "" : "s"}`;
+}
+
+/** What a kind of work pays a worker, in words. */
+export function payText(s: Pick<Skill, "paySats" | "payPer">): string {
+  if (!s.paySats) return "Unpaid";
+  return `${s.paySats.toLocaleString("en-US")} sat${s.paySats === 1 ? "" : "s"} ${s.payPer === "file" ? "a page" : "an answer"}`;
+}
+
+/** A month (`YYYY-MM`) in words: `Dec 2026`. */
+export function monthText(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  if (!y || !m) return month;
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+/** A refusal's words: the step's error message without the tool's wrapping. */
+export function errorText(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  return raw.replace(/^step_run(?: refused)?: /, "");
+}
+
+/** What a task asked a worker, in a line: its `title` or `ask`, else its fields. */
+export function askedOf(show: unknown): string {
+  if (typeof show === "string") return show.trim();
+  if (!show || typeof show !== "object" || Array.isArray(show)) return "";
+  const s = show as Record<string, unknown>;
+  const words = [s["title"], s["ask"]].filter((v): v is string => typeof v === "string" && !!v.trim());
+  if (words.length) return words.join(" · ");
+  return answerFields(show).slice(0, 2).map(([k, v]) => `${labelOf(k)}: ${v}`).join(" · ");
+}
+
+/** The files of the answer as it stands: the task's, once accepted; else its newest turn's. */
+export function answerFilesOf(t: Pick<Task, "attachments" | "leases">): SentFile[] {
+  if (t.attachments?.length) return t.attachments;
+  return [...t.leases].reverse().find((l) => l.attachments?.length)?.attachments ?? [];
+}
+
+/** The answer as it stands: the task's, once accepted; else its newest turn's. */
+export function answerOf(t: Pick<Task, "answer" | "leases" | "state">): unknown {
+  if (t.state === "accepted") return t.answer;
+  return [...t.leases].reverse().find((l) => l.answer !== undefined)?.answer;
+}
+
+/** Who did a task: the worker whose answer it is, by label. */
+export function workerOf(t: Pick<Task, "by" | "leases">): string | undefined {
+  return t.by ?? t.leases.at(-1)?.worker;
+}

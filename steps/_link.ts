@@ -120,5 +120,9 @@ export async function callApp(ctx: any, peer: string, app: string, type: string,
 /** A step of Stakwork's customers' page. */
 export const stakwork = (ctx: any, type: string, config: Record<string, unknown>): Promise<any> => callApp(ctx, PEER, STAKWORK_APP, type, config);
 
+/** A path on Stakwork's box read through the link: a file link it handed
+ *  out (`/public/files/…`, which opens to whoever holds it). */
+export const fetchStakwork = (ctx: any, path: string): Promise<Response> => peersOf(ctx).fetch(PEER, path);
+
 /** The words of a failure, for a person: a refusal's own, else the error's. */
 export const whyOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));

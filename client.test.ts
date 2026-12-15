@@ -26,6 +26,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { createRequire } from "node:module";
 
 const STRUT = resolve(process.env["STRUT_DIR"] ?? "../strut");
 const STAKWORK = resolve(process.env["STAKWORK_DIR"] ?? "../stakwork");
@@ -509,7 +510,7 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
   it("the page shows Acme's work at Stakwork, its tasks and what it cost, and Jo accepts an answer that waits for Acme's OK", async () => {
     const { A } = boxes;
     // Work at Stakwork with no check here: an answer waits for Jo.
-    await staff("save-skill", { name: "pet-ok", owner: "acme", title: "Same pet, by hand", answer: { type: "object", properties: { same: { type: "boolean" } } }, payOn: "ok", paySats: 3, attachments: { max: 2, types: ["text/plain"] } });
+    await staff("save-skill", { name: "pet-ok", owner: "acme", title: "Same pet, by hand", answer: { type: "object", properties: { same: { type: "boolean" } } }, payOn: "ok", paySats: 3, attachments: { max: 2, types: ["text/plain", "image/*"] } });
     const runId = await launch(A, "asks-pets", { skill: "pet-ok", lost: "Max" }, "jo");
     await waiting(A, "asks-pets", runId);
     const ask = await askOf(runId);
@@ -519,7 +520,18 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     const listed = (await jo("tasks", { skill: "pet-ok" })).tasks;
     assert.deepEqual(listed.map((t: { id: string; state: string; run?: unknown }) => [t.id, t.state, t.run]), [[id, "open", { workflow: "asks-pets", runId }]]);
     const got = await worker("bea", "next", { type: "pet-ok" });
-    await answers("bea", got, { same: true }, { "photo.txt": "Max, sitting" });
+    // A note and a photo, a page-sized picture: 1200 × 1600.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const sharp = createRequire(join(STRUT, "package.json"))("sharp") as any;
+    const photo: Buffer = await sharp({ create: { width: 1200, height: 1600, channels: 3, background: "#d8cbb0" } }).jpeg().toBuffer();
+    await worker("bea", "submit", {
+      lease: got.lease,
+      answer: { same: true },
+      attachments: [
+        { name: "photo.txt", mediaType: "text/plain", data: b64("Max, sitting") },
+        { name: "max.jpg", mediaType: "image/jpeg", data: photo.toString("base64") },
+      ],
+    });
 
     // Work: on, what it pays, and one task waiting for Jo's OK.
     const work = (await jo("status", {})).skills.find((s: { name: string }) => s.name === "pet-ok");
@@ -535,6 +547,15 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     assert.equal(lease.checking, "pet-ok");
     assert.doesNotMatch(JSON.stringify(one), /bea/);
     assert.equal((await jo("task-file", { task: id, path: lease.attachments[0].path })).text, "Max, sitting");
+    // A picture's small copy, read through the link, for a page's thumbnails; the whole picture to look at.
+    const small = await jo("task-file", { task: id, path: lease.attachments[1].path, small: true });
+    assert.equal(small.small, true, JSON.stringify(small).slice(0, 200));
+    const shape = await sharp(Buffer.from(small.base64, "base64")).metadata();
+    assert.ok(Math.max(shape.width, shape.height) <= 360 && shape.height > shape.width, JSON.stringify([shape.width, shape.height]));
+    const whole = await jo("task-file", { task: id, path: lease.attachments[1].path });
+    assert.equal(Buffer.from(whole.base64, "base64").length, photo.length);
+    // A file with no small copy is read whole.
+    assert.equal((await jo("task-file", { task: id, path: lease.attachments[0].path, small: true })).text, "Max, sitting");
 
     // Jo decides: a send-back needs a reason; Accept, and the run goes on.
     await assert.rejects(jo("review", { task: id, skill: "pet-ok", worker: lease.worker, verdict: "rejected" }), /bad_request: why/);
