@@ -1,7 +1,8 @@
 // Work pages: each page of this box whose work Stakwork's workers do. Stakwork
 // serves its workers a copy of the page, so what their calls on it did is
 // counted on Stakwork's box: the copy it serves, and over the last day the
-// calls and failures by step, and the warnings, each with what to fix. Then
+// calls and failures by step, and the warnings, each with what to fix; and,
+// when Stakwork's box could not copy the page, why, in this box's words. Then
 // the page's tests here (PageTests). In Stakwork's own admin page's style
 // (Stat, Section, Table, Badge).
 import { useQuery } from "@tanstack/react-query";
@@ -10,7 +11,7 @@ import { TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { STEP, fmtWhen, stepText, type PageWarning, type Skill, type WorkPage } from "../lib/view";
+import { STEP, copyFailedText, fmtWhen, stepText, type PageWarning, type Skill, type WorkPage } from "../lib/view";
 import { Empty, ErrorLine, Loading, Note, Section, Stat } from "./bits";
 import { PageTests } from "./PageTests";
 
@@ -34,8 +35,8 @@ export function WorkPages(props: { skills: Skill[] }) {
 }
 
 function PageCard({ page, titleOf }: { page: WorkPage; titleOf: (name: string) => string }) {
-  const { copy, usage, here } = page;
-  const newer = !!copy && !!here?.publishedAt && here.publishedAt > copy.copiedAt;
+  const { copy, usage, here, copyFailed } = page;
+  const newer = !copyFailed && !!copy && !!here?.publishedAt && here.publishedAt > copy.copiedAt;
   const warnings = usage?.warnings ?? [];
   return (
     <div className="flex flex-col gap-4 rounded-lg border p-4">
@@ -45,8 +46,9 @@ function PageCard({ page, titleOf }: { page: WorkPage; titleOf: (name: string) =
           <Note>{page.skills.length ? page.skills.map(titleOf).join(" · ") : page.app}</Note>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          {copyFailed ? <Badge variant="destructive">Couldn't copy</Badge> : null}
           {!copy ? (
-            <Badge variant="outline">Not copied yet</Badge>
+            copyFailed ? null : <Badge variant="outline">Not copied yet</Badge>
           ) : warnings.length > 0 ? (
             <Badge variant="destructive">
               {warnings.length} {warnings.length === 1 ? "warning" : "warnings"}
@@ -56,6 +58,13 @@ function PageCard({ page, titleOf }: { page: WorkPage; titleOf: (name: string) =
           )}
         </div>
       </div>
+
+      {copyFailed ? (
+        <p className="text-sm text-destructive" title={copyFailed.why}>
+          Stakwork couldn't copy {copyFailed.version ? `your ${copyFailed.version}` : "this page"}: {copyFailedText(copyFailed.why)}.{" "}
+          <span className="text-muted-foreground">{fmtWhen(copyFailed.at)}</span>
+        </p>
+      ) : null}
 
       {copy ? (
         <div className="flex flex-col gap-1 text-sm">

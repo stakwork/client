@@ -20,7 +20,7 @@
  *
  *   STRUT_DIR=../strut STAKWORK_DIR=../stakwork node strut.mjs test
  */
-import { after, before, describe, it } from "node:test";
+import { after, before, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -614,6 +614,61 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
 
     // Acme's admins alone.
     await assert.rejects(step(A, `${CLIENT}/work-pages`, {}, "kim", { name: `${CLIENT}/link` }), /admin_only/);
+  });
+
+  it("a work page Stakwork's box could not copy: the page says which version, when, and why, in Acme's words, until a copy works", async (t) => {
+    const { copyFailedText } = (await import(pathToFileURL(join(HERE, "apps/link/src/lib/view.ts")).href)) as { copyFailedText: (why: string) => string };
+    // Stakwork's reasons, as Acme reads them.
+    assert.equal(copyFailedText('journeys/scan-a-document.yaml: no app "documents" on this server'), "its test names an app Stakwork doesn't have (documents)");
+    assert.equal(copyFailedText("fetch failed"), "Stakwork couldn't reach this box");
+    assert.equal(copyFailedText('acme lists no app "acme-scanner" to this box'), "the link doesn't share it with Stakwork");
+    assert.equal(copyFailedText("src/App.tsx:3: something else; and more"), "src/App.tsx:3: something else");
+
+    const { A, S } = boxes;
+    // Strut keeps a copy's last failure for the package that answers human (stakwork/strut#1351).
+    if (!("peerPageReads" in S.strut.services)) return t.skip("this strut keeps no copy's failure (stakwork/strut#1351)");
+    type Page = { app: string; copy?: { version: string }; here?: { version: string }; copyFailed?: { version?: string; at: number; why: string } };
+    const scanner = async (): Promise<Page> => (await jo("work-pages", {})).pages.find((p: Page) => p.app === "acme-scanner");
+    /** A worker opens Acme's page on Stakwork's box, `ahead` ms from now: past the minute Stakwork's box waits before asking Acme's again. */
+    const opened = async (ahead: number) => {
+      mock.timers.enable({ apis: ["Date"], now: Date.now() + ahead });
+      try {
+        return (await S.strut.app.request("http://stakwork.test/public/apps/acme/acme-scanner")).status;
+      } finally {
+        mock.timers.reset();
+      }
+    };
+    /** An app of Acme's, published from its files. */
+    const publishFiles = async (name: string, files: Record<string, string>) => {
+      const dir = await mkdtemp(join(roots[0]!, "app-"));
+      for (const [path, body] of Object.entries(files)) {
+        await mkdir(join(dir, path, ".."), { recursive: true });
+        await writeFile(join(dir, path), body);
+      }
+      const r = await A.strut.apps.publish(dir, name, { surface: "person" });
+      assert.ok(r.ok, r.ok ? "" : r.errors.join("\n"));
+    };
+    const yaml = workPage("  scan-pages:\n    title: Scan the pages\n    start: pages-flow");
+    const was = await scanner();
+    assert.ok(was.copy, JSON.stringify(was));
+
+    // Acme's next version imports a kit of Acme's (strut's plans/apps.md §3.4), which Stakwork's box does not have.
+    await publishFiles("acme/ui", { "app.yaml": "title: UI\n", "src/index.ts": 'export const PILL = "Acme";\n', "src/App.tsx": "export default () => null;\n" });
+    await publishFiles("acme-scanner", { "app.yaml": yaml, "src/App.tsx": 'import { PILL } from "acme/ui";\nexport default function App() { return <main>{PILL}</main>; }\n' });
+    const before = Date.now();
+    assert.equal(await opened(61_000), 200, "workers still get the copy Stakwork has");
+    const failed = await scanner();
+    assert.equal(failed.copy?.version, was.copy!.version);
+    assert.equal(failed.copyFailed?.version, failed.here?.version);
+    assert.ok(failed.copyFailed!.at >= before, String(failed.copyFailed!.at));
+    assert.equal(copyFailedText(failed.copyFailed!.why), "its code imports acme/ui, which Stakwork doesn't have");
+
+    // A version that builds there: copied, and the page says nothing more of it.
+    await publishFiles("acme-scanner", { "app.yaml": yaml, "src/App.tsx": "export default function App() { return <main>fixed</main>; }\n" });
+    assert.equal(await opened(125_000), 200);
+    const fixed = await scanner();
+    assert.notEqual(fixed.copy?.version, was.copy!.version);
+    assert.equal(fixed.copyFailed, undefined);
   });
 
   it("the check-in with Stakwork's box out of reach says so on the page, and fails no run; a work page's publish fails", async () => {
