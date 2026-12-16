@@ -9,6 +9,7 @@ export const CHECK = "StakworkClientCheck";
 export const START = "StakworkClientStart";
 export const SKILL = "StakworkClientSkill";
 export const LINK = "StakworkClientLink";
+export const PRACTICE = "StakworkClientPractice";
 
 export interface Node {
   ref_id: string;
@@ -59,6 +60,9 @@ export async function create(ctx: any, node_type: string, data: Record<string, u
 /** Set fields on a node, and take the ones in `unset` off it. */
 export const edit = (ctx: any, ref_id: string, data: Record<string, unknown>, unset: string[] = []): Promise<unknown> =>
   call(ctx, "graph/edit-node", { ref_id, ...(Object.keys(data).length ? { node_data: data } : {}), ...(unset.length ? { properties_to_be_deleted: unset } : {}) });
+
+/** Delete a node. */
+export const remove = (ctx: any, ref_id: string): Promise<unknown> => call(ctx, "graph/delete-node", { ref_id });
 
 /** JSON text kept on a node, read back; undefined when there is none. */
 export const json = (text: unknown): any => {

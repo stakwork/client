@@ -1,5 +1,5 @@
 package: stakwork/client
-version: 0.4.0
+version: 0.5.0
 description: A customer's own box asks Stakwork's workers. Its human steps are handed to Stakwork, and the answers come back here.
 # The nodes of these kinds are this package's alone: what this box asked
 # Stakwork, the checks it ran, the runs it started, each skill's workflows
@@ -16,6 +16,12 @@ provides:
     settled: settled
     cancel: cancel
     declare: declare
+  # The worker steps a work page here calls (`worker: stakwork/client`). On
+  # this box they answer a try, for its admins alone, and nothing reaches
+  # Stakwork (steps/_practice.ts): Stakwork's workers use the copy of the
+  # page that Stakwork's box keeps, whose worker steps are Stakwork's own.
+  # No withdraw: a try earns nothing.
+  worker: [next, save, submit, skip, file, history, me, list]
 # Every minute: what Stakwork's box changed since the last look, in case a
 # call from it was missed (steps/check-in.ts). It runs as the workflow's
 # owner, the person who installed the package.

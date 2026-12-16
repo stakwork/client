@@ -3,6 +3,7 @@ import { CHECK, byName, edit } from "./_graph.js";
 import { CHECK_WORKFLOW } from "./_asks.js";
 import { sendVerdict } from "./_catch-up.js";
 import { whyOf } from "./_link.js";
+import { practiceUnchecked } from "./_practice.js";
 
 /** What a check says when it sends an answer back without a reason. */
 const SENT_BACK = "The check sent it back.";
@@ -12,7 +13,9 @@ const SENT_BACK = "The check sent it back.";
  * `{ ok, why? }`, goes to Stakwork's `review`. OK pays the worker and
  * accepts the answer; not OK sends it back to them with why. A check that
  * could not say (it failed, or said neither) sends nothing: the answer
- * waits for someone to mark it on Stakwork's page.
+ * waits for someone to mark it on Stakwork's page. A try of this box's own
+ * work (steps/_practice.ts) is answered here instead: nothing goes to
+ * Stakwork.
  */
 export default defineStep({
   type: "stakwork/client/said",
@@ -28,6 +31,8 @@ export default defineStep({
     if (typeof said.ok !== "boolean") {
       const why = typeof said.error === "string" && said.error ? `the check failed: ${said.error}` : "the check said neither OK nor not ({ ok, why? })";
       await edit(ctx, check.ref_id, { status: "failed", why });
+      // A try of this box's own work goes back to the person, so they see it.
+      await practiceUnchecked(ctx, check, why);
       return { verdict: null, why };
     }
     const why = typeof said.why === "string" && said.why.trim() ? said.why.trim().slice(0, 2000) : said.ok ? undefined : SENT_BACK;

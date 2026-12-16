@@ -28,6 +28,9 @@ attributes:
   # What the check said, or why it could not.
   why: "?string"
   made_at: float
+  # A try of this box's own work (StakworkClientPractice, by `task`): what
+  # the check says stays here, and nothing goes to Stakwork.
+  practice: "?boolean"
 key_spec: name
 find_by: [name, task, run_id, status]
 embed: false

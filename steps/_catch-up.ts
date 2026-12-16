@@ -28,7 +28,8 @@
 import { ASK, CHECK, LINK, SKILL, START, byName, create, edit, find, json, startOf, type Node } from "./_graph.js";
 import { CHECK_WORKFLOW, HANDING_MS, STARTING_MS, askId, askOf, hash, wake } from "./_asks.js";
 import { cancelAt } from "./_cancel.js";
-import { saveAnswerFiles, type Listed } from "./_files.js";
+import { saveAnswerFiles, type Listed, type Saved } from "./_files.js";
+import { practiceVerdict } from "./_practice.js";
 import { PEER, Refused, STAKWORK, stakwork, whyOf } from "./_link.js";
 
 /** One of this customer's tasks as Stakwork's `changed` lists it. */
@@ -175,7 +176,7 @@ async function checkAnswer(ctx: any, t: Changed): Promise<void> {
 }
 
 /** Start the package's check workflow on one recorded check. */
-async function launchCheck(ctx: any, ref_id: string, name: string): Promise<void> {
+export async function launchCheck(ctx: any, ref_id: string, name: string): Promise<void> {
   const runs = ctx?.services?.runs;
   try {
     if (!runs?.launch) throw new Error("this server starts no runs from a step");
@@ -218,12 +219,18 @@ async function settled(ctx: any, t: Changed): Promise<void> {
 /**
  * Work a worker started (customers.md, "the dissertation scanner"): the
  * answer starts the skill's workflow here, whose first step is the `human`
- * step of this skill, and that step is answered at once. One run an answer:
+ * step of this skill, and that step is answered at once. A try of it on
+ * this box (steps/_practice.ts) starts it too, with files of this box's
+ * own (`files`). One run an answer:
  * its node (`StakworkClientStart`) is made before the run starts, and while
  * it is `starting` the run's first ask waits instead of handing the work
  * out (steps/ask.ts).
  */
-async function startFor(ctx: any, t: Changed): Promise<void> {
+export async function startFor(
+  ctx: any,
+  t: Changed,
+  files: (runId: string) => Promise<Saved[]> = (runId) => saveAnswerFiles(ctx, runId, t.id, t.attachments ?? []),
+): Promise<{ workflow: string; runId: string } | undefined> {
   const workflow = startOf((await byName(ctx, SKILL, t.skill))?.properties);
   if (!workflow) throw new Error(`no_start: no workflow here starts with an answer to ${t.skill}: name one in the app's tasks: block (start) or on the Stakwork link page`);
   const now = Date.now();
@@ -232,9 +239,9 @@ async function startFor(ctx: any, t: Changed): Promise<void> {
   if (!start) throw new Error(`stakwork/client: the start of ${t.id} was not made`);
   if (!made.made) {
     const s = start.properties;
-    if (s.status === "started") return;
+    if (s.status === "started") return s.run_id ? { workflow: String(s.workflow), runId: String(s.run_id) } : undefined;
     // Another catch-up is starting it now.
-    if (s.status === "starting" && now - Number(s.made_at) < STARTING_MS) return;
+    if (s.status === "starting" && now - Number(s.made_at) < STARTING_MS) return undefined;
     // One that failed or never finished: again, on the workflow named now.
     await edit(ctx, start.ref_id, { workflow, status: "starting", made_at: now }, ["why"]);
     start = (await byName(ctx, START, t.id))!;
@@ -244,12 +251,13 @@ async function startFor(ctx: any, t: Changed): Promise<void> {
     if (!humanStart?.start) throw new Error("start_unavailable: this server starts no work for an answer");
     const run = await humanStart.start({ workflow, task: t.skill, key: `stakwork:${t.id}` });
     const id = await askId(run.workflow, run.runId, run.path);
-    const attachments = await saveAnswerFiles(ctx, run.runId, t.id, t.attachments ?? []);
+    const attachments = await files(run.runId);
     const where = { skill: t.skill, workflow: run.workflow, run_id: run.runId, path: run.path };
     const ask = await create(ctx, ASK, { name: id, made_at: now, ...where, ...answered(t, attachments) });
     if (!ask.made) await edit(ctx, ask.ref_id, answered(t, attachments), ["why"]);
     await edit(ctx, start.ref_id, { status: "started", run_id: run.runId });
     wake(ctx, run.workflow, run.runId);
+    return { workflow: run.workflow, runId: run.runId };
   } catch (err) {
     await edit(ctx, start.ref_id, { status: "failed", why: whyOf(err) });
     throw err;
@@ -295,6 +303,8 @@ async function retry(ctx: any): Promise<string[]> {
  *  nothing: the check-in sends it again. */
 export async function sendVerdict(ctx: any, check: Node): Promise<void> {
   const p = check.properties;
+  // A try of this box's own work: what the check said stays here.
+  if (p.practice === true) return practiceVerdict(ctx, check);
   const ok = p.ok === true;
   const why = typeof p.why === "string" && p.why ? p.why : undefined;
   try {
