@@ -87,6 +87,14 @@ boxes are its `customers-contract.md`.
     the workflow that checks its answers and, for work workers start, the
     workflow an answer starts.
 
+## Jamie's guide
+
+`concepts/Stakwork Work.md`, a Concept page under Workflow Builder, so the
+Jamie on every customer's box knows how to build work for Stakwork's
+workers: what the person decides, the work page and its `tasks:` block, the
+workflow an answer starts, the check, a results app over graph nodes,
+trying the page here, and its tests (journeys).
+
 ## A skill's workflows here
 
 - **A check** is given `{ skill, task, show, answer, attachments }` and
