@@ -39,6 +39,7 @@ export const STAKWORK = {
   tasks: "stakwork/stakwork/tasks",
   task: "stakwork/stakwork/task",
   spent: "stakwork/stakwork/spent",
+  workPages: "stakwork/stakwork/work-pages",
 } as const;
 
 /** strut's tool for a page's step: `step_run` (strut's src/apps/tools.ts). */

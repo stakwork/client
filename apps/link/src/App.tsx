@@ -1,10 +1,11 @@
 // Stakwork (stakwork/client/link): this customer's work at Stakwork, a
 // simple version of Stakwork's own admin page for their work alone, built
 // from that page's own parts (components/, copied from stakwork/stakwork
-// apps/admin/src). Work, Tasks (each one's pages as a grid, its answer as
-// fields, what the check here said, the run here; OK or Send back while it
-// waits for this box's OK), Spent, and Link. Workers show by label, never
-// by name.
+// apps/admin/src). Work (with each work page as Stakwork serves it to its
+// workers: the copy, and what their calls on it did there), Tasks (each
+// one's pages as a grid, its answer as fields, what the check here said,
+// the run here; OK or Send back while it waits for this box's OK), Spent,
+// and Link. Workers show by label, never by name.
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useStrutClient, useToolInput } from "@strut/kit";
@@ -13,6 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { STEP, type State, type Status } from "./lib/view";
 import { Count, ErrorLine, Loading } from "./components/bits";
 import { Work } from "./components/Work";
+import { WorkPages } from "./components/WorkPages";
 import { TaskDetail, TaskList } from "./components/Tasks";
 import { Spent } from "./components/Spent";
 import { Link } from "./components/Link";
@@ -55,14 +57,17 @@ export default function App() {
         </TabsList>
         <TabsContent value="work" className="pt-4">
           {status.data ? (
-            <Work
-              skills={skills}
-              open={(name) => {
-                setSkill(name);
-                setState("");
-                setTab("tasks");
-              }}
-            />
+            <div className="flex flex-col gap-8">
+              <Work
+                skills={skills}
+                open={(name) => {
+                  setSkill(name);
+                  setState("");
+                  setTab("tasks");
+                }}
+              />
+              <WorkPages skills={skills} />
+            </div>
           ) : (
             <Loading />
           )}
