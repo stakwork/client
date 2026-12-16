@@ -13,6 +13,7 @@ export const STEP = {
   file: "stakwork/client/task-file",
   review: "stakwork/client/review",
   spent: "stakwork/client/spent",
+  workPages: "stakwork/client/work-pages",
 } as const;
 
 export interface Status {
@@ -91,6 +92,43 @@ export interface Check {
 export interface Spent {
   months: Array<{ month: string; msat: number; answers: number; skills: Array<{ skill: string; msat: number; answers: number }> }>;
   msat: number;
+}
+
+/** Calls and what they cost, as strut's app monitor counts them. */
+export interface Totals {
+  calls: number;
+  errors: number;
+  bytes: number;
+  ms: number;
+}
+/** A warning strut's app monitor gave a page: what was seen, and what to fix. */
+export interface PageWarning {
+  kind: string;
+  version: string;
+  type?: string;
+  window: string;
+  peak: number;
+  times: number;
+  firstAt: string;
+  lastAt: string;
+  message: string;
+  fix: string;
+  example?: string;
+  error?: string;
+}
+/** A work page of this box, as Stakwork's box serves it to its workers. */
+export interface WorkPage {
+  app: string;
+  title?: string;
+  skills: string[];
+  copy?: { name: string; version: string; copiedAt: number };
+  usage?: { since?: string; lastCallAt?: string; hour: Totals; day: Totals; types: Array<Totals & { type: string }>; warnings: PageWarning[] };
+  here?: { version: string; publishedAt?: number };
+}
+
+/** A step a work page calls, in words: one of Stakwork's worker steps by its job (`next`), any other by its name. */
+export function stepText(type: string): string {
+  return type.startsWith("stakwork/stakwork/") ? type.slice("stakwork/stakwork/".length) : type;
 }
 
 /** Where a task stands, in words. */

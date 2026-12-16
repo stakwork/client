@@ -41,7 +41,13 @@ boxes are its `customers-contract.md`.
   the link. Workers show by label, never by name.
   - **Work**: each kind of work at Stakwork, whether it is on there, what it
     pays per page or per answer, and how many of its tasks wait for a
-    worker, are in progress, and wait for this box's OK.
+    worker, are in progress, and wait for this box's OK. Under it, **Work
+    pages**: each work page of this box as Stakwork serves it to its
+    workers (`work-pages`). Stakwork keeps a copy of the page, so what
+    workers' calls on it did is counted on its box: the copy they get (and
+    a note when the version here is newer), and over the last day the
+    calls, failures by step, and the warnings strut gave, each with what to
+    fix.
   - **Tasks**: newest first, fifty to a page. One opens to its answer as
     labelled fields (nothing when it is empty), its pages as a grid of
     numbered thumbnails that open large with previous and next, what the

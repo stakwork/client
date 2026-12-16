@@ -575,6 +575,47 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     }
   });
 
+  it("the page shows each work page as Stakwork's box serves it: the copy its workers get, their calls and failures by step there, and its warnings", async () => {
+    const { A, S } = boxes;
+    const { keySignIn, publicAppToken, stepCall } = await from("test-util/public-door.ts");
+    const onS = (path: string, init: RequestInit = {}) => S.strut.app.request(`http://stakwork.test${path}`, init);
+    type Page = { app: string; skills: string[]; copy?: { name: string; version: string; copiedAt: number }; usage?: { day: { calls: number; errors: number }; types: Array<{ type: string; calls: number; errors: number }>; warnings: unknown[] }; here?: { version: string; publishedAt?: number } };
+    const scanner = async (): Promise<Page> => (await jo("work-pages", {})).pages.find((p: Page) => p.app === "acme-scanner");
+
+    // Declared, not served yet: no copy on Stakwork's box.
+    const before = await scanner();
+    assert.ok(before.skills.includes("scan-pages"), JSON.stringify(before));
+    assert.deepEqual([before.copy, before.usage], [undefined, undefined]);
+    assert.match(before.here?.version ?? "", /^v\d+$/);
+
+    // Stakwork serves it: its public view names Acme's page, and a worker opening it makes the copy.
+    const view = await onS("/public-view", { method: "PUT", headers: admin, body: JSON.stringify({ apps: [{ name: "acme/acme-scanner", peer: "acme" }], visitors: { signIn: ["key"] } }) });
+    assert.equal(view.status, 200, await view.clone().text());
+    const identity = await publicAppToken(onS, "acme/acme-scanner");
+    const cal = await keySignIn(onS);
+    const call = (type: string, config: Record<string, unknown> = {}) => stepCall(onS, "/public/mcp", type, config, { authorization: `Bearer ${cal.token}` }, identity);
+    assert.equal((await call("stakwork/stakwork/me")).error, undefined);
+    for (let i = 0; i < 3; i++) assert.match((await call("stakwork/stakwork/next", { type: "house-pages" })).error ?? "", /not_this_page/);
+
+    // Jo sees the copy and what the worker's calls did, the worker by no name.
+    const served = await scanner();
+    assert.deepEqual([served.copy?.name, served.usage?.day.calls, served.usage?.day.errors], ["acme/acme-scanner", 4, 3]);
+    assert.deepEqual(served.usage?.types.map((t) => [t.type, t.calls, t.errors]), [["stakwork/stakwork/next", 3, 3], ["stakwork/stakwork/me", 1, 0]]);
+    assert.ok(served.here!.publishedAt! <= served.copy!.copiedAt, "the copy is of the version live here");
+    assert.doesNotMatch(JSON.stringify(served), new RegExp(cal.actor));
+
+    // A new version here: the page says the copy is older, until a worker opens it again. (A version's time is to the second.)
+    await sleep(1100);
+    const again = await publishApp(A, "acme-scanner", workPage("  scan-pages:\n    title: Scan the pages\n    start: pages-flow").replace("title: Acme scanner", "title: Acme scanner 2"));
+    assert.ok(again.ok, again.ok ? "" : again.errors.join("\n"));
+    const newer = await scanner();
+    assert.notEqual(newer.here?.version, before.here?.version);
+    assert.ok(newer.here!.publishedAt! > newer.copy!.copiedAt);
+
+    // Acme's admins alone.
+    await assert.rejects(step(A, `${CLIENT}/work-pages`, {}, "kim", { name: `${CLIENT}/link` }), /admin_only/);
+  });
+
   it("the check-in with Stakwork's box out of reach says so on the page, and fails no run; a work page's publish fails", async () => {
     const { A, S } = boxes;
     assert.equal((await req(A, "/peers/stakwork", { method: "PUT", body: { baseUrl: "http://127.0.0.1:9", token: tokens.acmeOnS, label: "Stakwork" } })).status, 200);
