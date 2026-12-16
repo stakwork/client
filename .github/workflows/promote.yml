@@ -1,0 +1,89 @@
+name: promote
+
+# Moves `stable`, the branch a customer's box follows for this package
+# (a subscription to git+https://github.com/stakwork/client@stable; a test box
+# follows main), to a commit of main whose checks passed. A box reads the branch
+# every 10 minutes and installs what moved, all or nothing; a branch moved back
+# is a roll back.
+#
+# The same rules as stadeum's `scripts/promote.sh client`: the commit must be
+# on main and checks.yml must have passed on it; an older commit of main rolls
+# back. One move only the script can make: across a change to
+# .github/workflows/, which this workflow's own token may never push. Then the
+# run says so, and the script, with your gh token, makes it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "The commit of main to promote (full or short sha). Empty: main's newest."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Move stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          AT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          sha=$(gh api "repos/$REPO/commits/${AT:-main}" --jq .sha 2> /dev/null) ||
+            { echo "::error::no commit '${AT:-main}' in $REPO"; exit 1; }
+          case "$(gh api "repos/$REPO/compare/$sha...main" --jq .status)" in
+            ahead | identical) ;;
+            *) echo "::error::$AT is not on main: only main's commits are promoted"; exit 1 ;;
+          esac
+          subject=$(gh api "repos/$REPO/commits/$sha" --jq '.commit.message | split("\n")[0]')
+          passed=$(gh run list -R "$REPO" --workflow checks.yml --commit "$sha" --limit 10 \
+            --json conclusion --jq 'map(select(.conclusion == "success")) | length')
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::checks.yml has not passed on ${sha::7}. Wait for it or fix it, or promote an older commit."
+            exit 1
+          fi
+          have=""
+          if out=$(gh api "repos/$REPO/git/ref/heads/stable" --jq .object.sha 2> /dev/null); then have=$out; fi
+          if [ "$have" = "$sha" ]; then
+            echo "stable is already at ${sha::7} ($subject): nothing to promote." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -n "$have" ]; then
+            moved() { gh api -X PATCH "repos/$REPO/git/refs/heads/stable" -f sha="$sha" -F force=true; }
+          else
+            moved() { gh api -X POST "repos/$REPO/git/refs" -f ref=refs/heads/stable -f sha="$sha"; }
+          fi
+          if ! out=$(moved 2>&1); then
+            echo "$out"
+            if grep -qi workflow <<< "$out"; then
+              echo "::error::stable would move across a change to .github/workflows/, which this workflow may not push. Run stadeum's scripts/promote.sh client ${sha::7} instead."
+            else
+              echo "::error::GitHub refused to move stable to ${sha::7}"
+            fi
+            exit 1
+          fi
+          was=${have:-none}
+          {
+            echo "### stable → ${sha::7}"
+            echo
+            echo "$subject (was ${was::7}). A box that follows stable takes it within 10 minutes."
+            if [ -n "$have" ] && [ "$(gh api "repos/$REPO/compare/$have...$sha" --jq .status)" = behind ]; then
+              echo
+              echo "A roll back."
+            elif [ -n "$have" ]; then
+              echo
+              gh api "repos/$REPO/compare/$have...$sha" \
+                --jq '.commits[] | select(.parents | length > 1) | "- " + (.commit.message | split("\n")[0])'
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"

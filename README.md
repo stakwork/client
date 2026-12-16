@@ -75,6 +75,24 @@ apps (strut's `POST /peers/tokens { actor, apps: true }`):
 - on Stakwork's box, the customer's peer record holds a token for the
   account `stakwork` here.
 
+## On a customer's box
+
+A customer's box follows the branch `stable` by subscription, set up as the
+box's admin, who then owns this package's workflows:
+
+```bash
+curl -s -X PUT "$STRUT/packages/subscriptions/stakwork-client" -H "authorization: Bearer $KEY" -H "x-strut-actor: <the admin's account>" -H "content-type: application/json" -d '{"ref":"git+https://github.com/stakwork/client@stable"}'
+```
+
+The box reads the branch every 10 minutes and installs a new commit as one
+install; a branch moved back is a roll back. A box that installed the package
+by hand is taken over by the subscription's first sync. A test box may follow
+`main` instead.
+
+`stable` moves to a commit of `main` whose checks passed: the promote workflow
+(Actions, promote, Run workflow), or stadeum's `scripts/promote.sh client`,
+which must make any move across a change to `.github/workflows/`.
+
 ## Checks
 
 ```bash
