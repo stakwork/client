@@ -4,6 +4,7 @@ import { HANDING_MS, answerOf, askId, startPending } from "./_asks.js";
 import { cancelAt } from "./_cancel.js";
 import { resolveFiles, sendable } from "./_files.js";
 import { Refused, STAKWORK, stakwork, whyOf } from "./_link.js";
+import { askHere, onCopy } from "./_practice.js";
 
 /**
  * Strut's `human` step asks here (strut.yaml, `provides.human.ask`): each
@@ -15,6 +16,10 @@ import { Refused, STAKWORK, stakwork, whyOf } from "./_link.js";
  * A refusal from Stakwork's box (a skill that is not this customer's, one
  * that is switched off) fails the step with its reason. A link that is down
  * is not a refusal: the run waits, and the check-in tries again.
+ *
+ * On a journey's throwaway copy of this box, the work is a try here
+ * instead (steps/_practice.ts): the journey's people take it, and nothing
+ * goes to Stakwork.
  */
 export default defineStep({
   type: "stakwork/client/ask",
@@ -56,6 +61,14 @@ export default defineStep({
 /** Hand the task to Stakwork's box. Its `key` is this ask's id, so a
  *  hand-out tried again answers the same task. */
 async function handOut(ctx: any, ask: Node, cfg: { task: string; show?: unknown; files?: string[]; withinHours?: number; copies?: number; runId: string }) {
+  if (await onCopy(ctx)) {
+    try {
+      return await askHere(ctx, ask, cfg);
+    } catch (err) {
+      await edit(ctx, ask.ref_id, { status: "ended", why: whyOf(err), settled_at: Date.now() });
+      throw err;
+    }
+  }
   let files: Array<{ name: string; mediaType: string; data: string }>;
   try {
     files = cfg.files?.length ? await sendable(ctx, cfg.runId, await resolveFiles(ctx, cfg.runId, cfg.files)) : [];

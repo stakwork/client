@@ -1,0 +1,13 @@
+domain: stakwork_client
+type_description: This box is a journey's throwaway copy of a customer's box, and who its journey lets try the work here
+attributes:
+  # One a copy: copy.
+  name: string
+  # The journey's people who may try the work here, by their accounts, as
+  # JSON text (steps/journey-seed.ts).
+  people: "?string"
+  made_at: float
+key_spec: name
+find_by: [name]
+embed: false
+untyped_search: false

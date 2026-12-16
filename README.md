@@ -53,6 +53,21 @@ boxes are its `customers-contract.md`.
     (`by`) is `Practice`.
   - Anyone but an admin may try nothing: `me` says `new`, and `next` is
     refused. A try earns nothing: no balance and no withdraw.
+- **Tests: a page's journeys** (`provides.journey`: `journey-read`,
+  `journey-seed`). A work page's tests are strut's journeys
+  (`journeys/*.yaml` beside its `app.yaml`), written as any worker app's are:
+  `as: worker`, `seed.task_types` naming its kinds of work, a fake camera,
+  `check` on what its workflow recorded. Strut plays them on a throwaway copy
+  of this box, with no link to Stakwork, and practice underneath:
+  - `journey-read`, on this box: each kind of work the journey names, as a
+    page here declares it, with its check and start workflows, which go to
+    the copy too, as do the workflows the journey starts
+    (`seed.packages.stakwork/client.start`);
+  - `journey-seed`, on the copy: sets them up there, and lets the journey's
+    invited people try the work as an admin does;
+  - on the copy a run's `human` step is a try too: the journey's worker
+    takes it with `next`, and its accepted answer goes on in that run, by
+    `Practice`.
 - **The page, "Stakwork"** (`stakwork/client/link`): a simple version of
   Stakwork's own admin page, built from that page's own parts (copied into
   `apps/link/src/components`), for this customer's work alone, read through

@@ -11,7 +11,7 @@ export default defineStep({
   input: z.object({ type: z.string().optional() }),
   output: z.any(),
   async run(_cfg, ctx) {
-    practising(ctx);
+    await practising(ctx);
     return { tasks: [] };
   },
 });
