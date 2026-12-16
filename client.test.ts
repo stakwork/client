@@ -595,4 +595,144 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     }
     assert.equal((await jo("status", {})).link.ok, true);
   });
+
+  // ── PRACTICE (steps/_practice.ts): Acme's admins try a work page of theirs on their own box ──
+
+  /** Jo, Acme's admin, on a work page of Acme's on their box: the page's worker steps. */
+  const tries = (page: string) => (job: string, config: Record<string, unknown> = {}) => step(boxes.A, `${CLIENT}/${job}`, config, "jo", { name: page, admin: true });
+  const text = (name: string, body: string, at?: number) => ({ name, mediaType: "text/plain", data: b64(body), ...(at !== undefined ? { at } : {}) });
+
+  it("practice: Jo tries a work page on Acme's box; the check sends it back once, then says OK, and the workflow starts with the pages, by Practice; nothing reaches Stakwork", async () => {
+    const { A } = boxes;
+    await A.strut.workspace.publishWorkflow("try-flow", "v1", {
+      steps: [
+        { id: "scan", type: "human", config: { task: "try-pages" } },
+        { id: "done", type: "pack", config: { title: "{{ scan.answer.title }}", by: "{{ scan.by }}", pages: "{{ scan.attachments }}" } },
+      ],
+    });
+    await A.strut.workspace.setWorkflowOwner("try-flow", "jo");
+    const published = await publishApp(
+      A,
+      "acme-try",
+      workPage(
+        [
+          "  try-pages:",
+          "    title: Scan the pages",
+          "    answer: { type: object, properties: { title: { type: string } } }",
+          "    attachments: { min: 1, max: 5, types: [text/plain] }",
+          "    keep: true",
+          "    start: try-flow",
+          "  try-asked:",
+          "    title: Asked by a workflow",
+        ].join("\n"),
+      ),
+    );
+    assert.ok(published.ok, published.ok ? "" : published.errors.join("\n"));
+    await jo("save-skill", { name: "try-pages", check: "scan-check" });
+    const page = tries("acme-try");
+
+    // Who: Jo is a worker here for this page's work, unpaid; a member who is not an admin may try nothing.
+    const me = await page("me");
+    assert.equal(me.status, "active");
+    assert.deepEqual(me.types.map((t: { name: string; payMsat: number }) => `${t.name} ${t.payMsat}`).sort(), ["try-asked 0", "try-pages 0"]);
+    assert.deepEqual(me.balance, { totalMsat: 0, heldMsat: 0, withdrawableMsat: 0 });
+    assert.equal((await step(A, `${CLIENT}/me`, {}, "kim", { name: "acme-try" })).status, "new");
+    await assert.rejects(step(A, `${CLIENT}/next`, { type: "try-pages" }, "kim", { name: "acme-try" }), /not_active/);
+
+    // A try of work saved as it goes: marked practice, unpaid, no time limit; asked again while empty, the same one.
+    const got = await page("next", { type: "try-pages" });
+    assert.deepEqual([got.type, got.practice, got.kept, got.payMsat, got.attachments], ["try-pages", true, true, 0, { min: 1, max: 5, types: ["text/plain"] }]);
+    assert.equal((await page("next", { type: "try-pages" })).lease, got.lease);
+    // Work this box's workflows ask for has nothing to try here.
+    assert.deepEqual(await page("next", { type: "try-asked" }), { none: true });
+
+    // Saved a page at a time; a save sent again adds nothing; a type the work does not take is refused.
+    let saved = await page("save", { lease: got.lease, add: [text("p1.txt", "Chapter 1")], answer: { title: "On Lost Maps" } });
+    assert.deepEqual(saved.files.map((f: { name: string }) => f.name), ["p1.txt"]);
+    saved = await page("save", { lease: got.lease, add: [text("p1.txt", "Chapter 1")] });
+    assert.equal(saved.files.length, 1);
+    await assert.rejects(page("save", { lease: got.lease, add: [{ name: "x.png", mediaType: "image/png", data: b64("png") }] }), /bad_answer/);
+    // Another person's try is not theirs.
+    await assert.rejects(step(A, `${CLIENT}/save`, { lease: got.lease, add: [text("p2.txt", "x")] }, "lee", { name: "acme-try", admin: true }), /no_lease/);
+
+    // Handed in: the check runs here, on its first page, and sends it back.
+    assert.deepEqual(await page("submit", { lease: got.lease }), { ok: true, judging: true });
+    const back = await until(
+      async () => (await page("history", { kept: true })).items.find((i: { lease: string }) => i.lease === got.lease),
+      (i) => i?.review?.verdict === "rejected",
+      "the check sends the try back",
+    );
+    assert.equal(back.review.why, "Start with the title page");
+    assert.equal(back.status, "submitted");
+
+    // Fixed: the title page goes first, and the check says OK.
+    const fix = await page("next", { from: got.lease });
+    assert.equal(fix.lease, got.lease);
+    assert.equal(fix.sentBack.why, "Start with the title page");
+    saved = await page("save", { lease: got.lease, add: [text("p0.txt", "Title: On Lost Maps", 0)] });
+    assert.deepEqual(saved.files.map((f: { name: string }) => f.name), ["p0.txt", "p1.txt"]);
+    await page("submit", { lease: got.lease });
+    const ok = await until(
+      async () => (await page("history", { lease: got.lease })).items[0],
+      (i) => i?.review?.verdict === "ok" && !!i?.reply,
+      "the check says OK and the workflow starts",
+    );
+    assert.deepEqual(ok.kept.files.map((f: { name: string }) => f.name), ["p0.txt", "p1.txt"]);
+    const file = await page("file", { lease: got.lease, path: ok.kept.files[0].path });
+    assert.equal(Buffer.from(file.base64 ?? "", "base64").toString() || file.text, "Title: On Lost Maps");
+
+    // The workflow the work starts ran with the try, as its owner, by Practice.
+    const done = await ended(A, "try-flow", ok.reply.show.runId);
+    assert.equal(done.status, "success", JSON.stringify(done.error));
+    assert.equal(done.actor, "jo");
+    assert.deepEqual([done.output.title, done.output.by], ["On Lost Maps", "Practice"]);
+    assert.deepEqual(done.output.pages.map((p: { name: string }) => p.name), ["p0.txt", "p1.txt"]);
+    assert.equal(Buffer.from(await A.strut.services.artifacts.read(ok.reply.show.runId, done.output.pages[1].path)).toString(), "Chapter 1");
+    // Its two checks ran here; nothing of it reached Stakwork.
+    const checks = await nodes(A, CLIENT, "StakworkClientCheck", { task: got.lease });
+    assert.deepEqual(checks.map((c) => c.properties.status).sort(), ["ok", "rejected"]);
+    assert.deepEqual((await staff("tasks", { skill: "try-pages" })).tasks, []);
+
+    // A new try, let go: gone, with nothing handed in.
+    const other = await page("next", { type: "try-pages" });
+    assert.notEqual(other.lease, got.lease);
+    await page("skip", { lease: other.lease });
+    assert.ok(!(await page("history", {})).items.some((i: { lease: string }) => i.lease === other.lease));
+  });
+
+  it("practice: a box with no link to Stakwork keeps a page's work here, and its admin tries it there", async () => {
+    const { A, S } = boxes;
+    await A.strut.workspace.publishWorkflow("offline-flow", "v1", {
+      steps: [
+        { id: "scan", type: "human", config: { task: "offline-scan" } },
+        { id: "done", type: "pack", config: { by: "{{ scan.by }}", pages: "{{ scan.attachments }}" } },
+      ],
+    });
+    await A.strut.workspace.setWorkflowOwner("offline-flow", "jo");
+    assert.equal((await req(A, "/peers/stakwork", { method: "DELETE" })).status, 200);
+    try {
+      const published = await publishApp(A, "acme-offline", workPage("  offline-scan:\n    title: Scan offline\n    attachments: { max: 3, types: [text/plain] }\n    start: offline-flow"));
+      assert.ok(published.ok, published.ok ? "" : published.errors.join("\n"));
+      // Another app here that declares the same work is refused.
+      const taker = await publishApp(A, "acme-offline-2", workPage("  offline-scan:\n    title: Mine"));
+      assert.equal(taker.ok, false);
+      assert.match(taker.ok ? "" : taker.errors.join("\n"), /offline-scan is acme-offline's work/);
+      // Work handed in whole, which a worker starts: no check named, so it is accepted as it is handed in.
+      const page = tries("acme-offline");
+      const got = await page("next", { type: "offline-scan" });
+      assert.deepEqual([got.practice, got.kept], [true, undefined]);
+      assert.ok(got.expires > Date.now() && got.expires < Date.now() + 601_000, String(got.expires));
+      await assert.rejects(page("submit", { lease: got.lease, answer: { extra: 1 } }), /bad_answer/);
+      assert.deepEqual(await page("submit", { lease: got.lease, answer: {}, attachments: [text("a.txt", "one")] }), { ok: true });
+      const item = (await page("history", {})).items.find((i: { lease: string }) => i.lease === got.lease);
+      assert.equal(item.review.verdict, "ok");
+      const done = await ended(A, "offline-flow", item.reply.show.runId);
+      assert.equal(done.status, "success", JSON.stringify(done.error));
+      assert.deepEqual([done.output.by, done.output.pages.map((p: { name: string }) => p.name)], ["Practice", ["a.txt"]]);
+    } finally {
+      assert.equal((await req(A, "/peers/stakwork", { method: "PUT", body: { baseUrl: S.url, token: tokens.acmeOnS, label: "Stakwork" } })).status, 200);
+    }
+    // Stakwork never heard of it.
+    assert.ok(!(await staff("skills", {})).skills.some((k: { name: string }) => k.name === "offline-scan"));
+  });
 });
