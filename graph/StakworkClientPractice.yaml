@@ -5,9 +5,10 @@ attributes:
   name: string
   # The kind of work, by name.
   skill: string
-  # The person trying it, on this box.
+  # The person trying it, on this box; none while nobody has it.
   worker: "?string"
-  # open (in their hands) | checking (handed in, the check is running) |
+  # waiting (asked by a run on a journey's copy, nobody has it yet) | open
+  # (in their hands) | checking (handed in, the check is running) |
   # returned (the check sent it back: why) | accepted
   status: string
   # Work saved as it goes (`keep: true`): no time limit.
@@ -28,6 +29,11 @@ attributes:
   # The run its accepted answer started here, with the answer as its worker's.
   workflow: "?string"
   run_id: "?string"
+  # On a journey's copy, a try of work a run asks for: the ask that run's
+  # human step made (StakworkClientAsk), and the run's files it names for
+  # the worker, kept with the try ([{ name, mediaType, size, path }], JSON).
+  ask_id: "?string"
+  show_files: "?string"
 key_spec: name
 find_by: [name, worker, skill, status]
 embed: false

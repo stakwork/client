@@ -10,6 +10,7 @@ export const START = "StakworkClientStart";
 export const SKILL = "StakworkClientSkill";
 export const LINK = "StakworkClientLink";
 export const PRACTICE = "StakworkClientPractice";
+export const JOURNEY = "StakworkClientJourney";
 
 export interface Node {
   ref_id: string;

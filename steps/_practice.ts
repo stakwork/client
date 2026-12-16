@@ -28,16 +28,22 @@
  * Only this box's admins try (`ctx.app.admin`): a try runs their check on
  * their AI and their workflow on their graph.
  *
+ * On a JOURNEY'S COPY of this box (strut plays a page's journeys there,
+ * steps/journey-seed.ts) the journey's invited people try too, and work a
+ * run asks for is a try as well: its `human` step makes one (askHere)
+ * instead of handing the work to Stakwork, the people take it with `next`,
+ * and its accepted answer goes on in that run, by `Practice`.
+ *
  * A try is one node (StakworkClientPractice). Its id is the page's lease,
  * and its files are kept under it in the run files (`tasks/<id>/<name>`).
  */
 import * as strut from "strut";
 import { fileResult } from "strut";
 import { ANSWER_MAX_BYTES, answerProblem, type AnswerSchema } from "./_answer-schema.js";
-import { hash } from "./_asks.js";
+import { hash, wake } from "./_asks.js";
 import { launchCheck, startFor } from "./_catch-up.js";
-import type { Saved } from "./_files.js";
-import { CHECK, PRACTICE, SKILL, byName, create, edit, find, json, remove, startOf, type Node } from "./_graph.js";
+import { resolveFiles, type Saved } from "./_files.js";
+import { ASK, CHECK, JOURNEY, PRACTICE, SKILL, byName, create, edit, find, json, remove, startOf, type Node } from "./_graph.js";
 import { whyOf } from "./_link.js";
 
 /** The worker an answer that was a try is by: what its workflow is handed
@@ -63,11 +69,27 @@ const TOTAL_BYTES_MAX = fromStrut.MAX_ATTACHMENTS_TOTAL_BYTES ?? 15 * 1024 * 102
 
 // ── who tries, and what ─────────────────────────────────────────────────
 
-/** The person trying: one of this box's admins. A throw says who may. */
-export function practising(ctx: any): string {
+/** The journey's copy this box is, or undefined on a box of its own. */
+const journeyOf = (ctx: any): Promise<Node | undefined> => byName(ctx, JOURNEY, "copy");
+
+/** Is this box a journey's throwaway copy? */
+export const onCopy = async (ctx: any): Promise<boolean> => !!(await journeyOf(ctx));
+
+/** May the caller try work here: one of this box's admins, or, on a
+ *  journey's copy, one of the people the journey invited. */
+async function mayTry(ctx: any): Promise<boolean> {
+  const actor = typeof ctx?.actor === "string" ? ctx.actor : "";
+  if (!actor) return false;
+  if (ctx?.app?.admin === true) return true;
+  const people = json((await journeyOf(ctx))?.properties.people);
+  return Array.isArray(people) && people.includes(actor);
+}
+
+/** The person trying. A throw says who may. */
+export async function practising(ctx: any): Promise<string> {
   const actor = typeof ctx?.actor === "string" ? ctx.actor : "";
   if (!actor) throw new Error("not_active: sign in to try this page");
-  if (ctx?.app?.admin !== true) throw new Error("not_active: only this box's admins try its work here");
+  if (!(await mayTry(ctx))) throw new Error("not_active: only this box's admins try its work here");
   return actor;
 }
 
@@ -139,6 +161,8 @@ export async function kindsOf(ctx: any, app?: string): Promise<Kind[]> {
 type Kept = Saved & { sha?: string };
 
 const filesOf = (p: Node): Kept[] => (json(p.properties.attachments) as Kept[] | undefined) ?? [];
+/** The files a run that asked names for the worker (a journey's copy). */
+const showFilesOf = (p: Node): Saved[] => (json(p.properties.show_files) as Saved[] | undefined) ?? [];
 /** Files as a page reads them. */
 const shown = (files: readonly Kept[]): Saved[] => files.map(({ sha: _sha, ...f }) => f);
 
@@ -167,7 +191,7 @@ export function handed(p: Node, kind: Kind): Record<string, unknown> {
     lease: p.name,
     type: q.skill,
     show: json(q.show) ?? null,
-    files: [],
+    files: showFilesOf(p).map((f) => f.name),
     expires: Number(q.expires_at ?? NO_END),
     answer: kind.answer,
     payMsat: 0,
@@ -231,9 +255,9 @@ async function take(ctx: any, actor: string, cfg: { type?: string; lease?: strin
     if (back) return handed(await reopen(ctx, back, kind, now), kind);
     const held = ofKind.find((p) => inHand(p, now));
     if (held) return handed(held, kind);
-    // Work a worker starts: a new try. Work this box's workflows ask for: nothing to try.
+    // Work a worker starts: a new try. Work this box's workflows ask for: one a run asked, on a journey's copy.
     if (kind.start) return handed(await begin(ctx, actor, kind, now), kind);
-    return { none: true };
+    return takeAsked(ctx, actor, now, kind.name);
   }
   // Any kind: what was sent back, else what is in their hands.
   for (const p of own) {
@@ -243,12 +267,73 @@ async function take(ctx: any, actor: string, cfg: { type?: string; lease?: strin
     if (p.properties.status === "returned") return handed(await reopen(ctx, p, kind, now), kind);
     if (inHand(p, now)) return handed(p, kind);
   }
-  return { none: true };
+  return takeAsked(ctx, actor, now);
+}
+
+/** A try a run asked for (a journey's copy), the oldest nobody has: now the person's. */
+async function takeAsked(ctx: any, actor: string, now: number, skill?: string): Promise<Record<string, unknown>> {
+  return locked("asked", async () => {
+    const asked = [
+      ...(await find(ctx, PRACTICE, { status: "waiting", ...(skill ? { skill } : {}) }, { orderBy: "made_at", limit: 20 })),
+      // One whose time ran out in someone's hands is free again.
+      ...(await find(ctx, PRACTICE, { status: "open", ...(skill ? { skill } : {}) }, { orderBy: "made_at", limit: 50 })).filter((p) => p.properties.ask_id && Number(p.properties.expires_at) <= now),
+    ];
+    for (const p of asked) {
+      const kind = (await kindOf(ctx, p.properties.skill)) ?? asIs(p.properties.skill);
+      const expires_at = now + kind.leaseSeconds * 1000;
+      await edit(ctx, p.ref_id, { worker: actor, status: "open", expires_at, attachments: "[]" }, ["answer"]);
+      return handed({ ...p, properties: { ...p.properties, worker: actor, status: "open", expires_at, attachments: "[]", answer: undefined } }, kind);
+    }
+    return { none: true };
+  });
+}
+
+/** Work a run asks for that no page here declares: taken as it is asked, any answer, no files. */
+const asIs = (name: string): Kind => ({ name, answer: EMPTY_ANSWER, keep: false, leaseSeconds: LEASE_SECONDS });
+
+/**
+ * A run's `human` step on a journey's copy (steps/ask.ts): the work it asks
+ * for is a try here, never handed to Stakwork. The run's files it names go
+ * with it, by their base names, as Stakwork's hand-out keeps them.
+ */
+export async function askHere(ctx: any, ask: Node, cfg: { task: string; show?: unknown; files?: string[]; runId: string }): Promise<{ status: "open"; id: string }> {
+  const name = `p${crypto.randomUUID().replace(/-/g, "")}`;
+  const artifacts = artifactsOf(ctx);
+  const show_files: Saved[] = [];
+  const taken = new Set<string>();
+  for (const path of cfg.files?.length ? await resolveFiles(ctx, cfg.runId, cfg.files) : []) {
+    const bytes = (await artifacts.read(cfg.runId, path)) as Uint8Array;
+    const file = freeName(path.split("/").pop() || path, taken);
+    const kept = `show/${file}`;
+    await artifacts.write(name, kept, bytes);
+    show_files.push({ name: file, mediaType: (fileResult(file, bytes) as { mediaType: string }).mediaType, size: bytes.length, path: kept });
+  }
+  await create(ctx, PRACTICE, {
+    name,
+    skill: cfg.task,
+    status: "waiting",
+    show: JSON.stringify(cfg.show ?? null),
+    attachments: "[]",
+    show_files: JSON.stringify(show_files),
+    ask_id: ask.name,
+    made_at: Date.now(),
+  });
+  await edit(ctx, ask.ref_id, { task: name, status: "open" }, ["why"]);
+  return { status: "open", id: ask.name! };
+}
+
+/** A run that asked on a journey's copy was cancelled: its try goes. True when the ask was a try. */
+export async function cancelTry(ctx: any, ask: Node): Promise<boolean> {
+  const p = ask.properties.task ? await byName(ctx, PRACTICE, String(ask.properties.task)) : undefined;
+  if (!p || p.properties.ask_id !== ask.name) return false;
+  await remove(ctx, p.ref_id);
+  await edit(ctx, ask.ref_id, { status: "ended", why: "task_cancelled: the run that asked was cancelled", settled_at: Date.now() });
+  return true;
 }
 
 /** `next`: the try to hand the person; with `wait`, an ask held while nothing waits. */
 export async function next(ctx: any, cfg: { type?: string; lease?: string; from?: string; task?: string; wait?: number }): Promise<Record<string, unknown>> {
-  const actor = practising(ctx);
+  const actor = await practising(ctx);
   // As Stakwork's `next` takes them: `from` (the kit's fix) and `task` name work of theirs.
   const lease = cfg.lease ?? cfg.from ?? cfg.task;
   const ask = { ...(cfg.type ? { type: cfg.type } : {}), ...(lease ? { lease } : {}) };
@@ -337,9 +422,11 @@ export const copyPracticeFiles = (ctx: any, id: string, runId: string, files: re
 
 /** One file of a try, for the page (`file`). */
 export async function fileOf(ctx: any, lease: string, path: string): Promise<unknown> {
-  const p = await mine(ctx, lease, practising(ctx));
-  if (!filesOf(p).some((f) => f.path === path)) throw new Error(`no_file: ${JSON.stringify(path)} is not a file of this work`);
-  return fileResult(path, await artifactsOf(ctx).read(p.name, path));
+  const p = await mine(ctx, lease, await practising(ctx));
+  // A file of the answer by its path; one the run that asked names, by its name.
+  const at = filesOf(p).find((f) => f.path === path)?.path ?? showFilesOf(p).find((f) => f.name === path || f.path === path)?.path;
+  if (!at) throw new Error(`no_file: ${JSON.stringify(path)} is not a file of this work`);
+  return fileResult(path, await artifactsOf(ctx).read(p.name, at));
 }
 
 // ── saving, handing in, letting go ──────────────────────────────────────
@@ -369,7 +456,7 @@ export interface SaveCall {
 
 /** `save`: work saved as it goes, a few files and the answer so far at a time. */
 export async function save(ctx: any, cfg: SaveCall): Promise<Record<string, unknown>> {
-  const actor = practising(ctx);
+  const actor = await practising(ctx);
   return locked(cfg.lease, async () => {
     const p = await mine(ctx, cfg.lease, actor);
     if (p.properties.kept !== true) throw new Error("not_kept: this kind of work is handed in whole, with submit");
@@ -418,13 +505,13 @@ async function heldBy(ctx: any, actor: string): Promise<Node | undefined> {
 
 /** `submit`: hand a try in. Its check here runs on it, or it is accepted now. */
 export async function submit(ctx: any, cfg: { lease?: string; answer?: unknown; attachments?: unknown }): Promise<Record<string, unknown>> {
-  const actor = practising(ctx);
+  const actor = await practising(ctx);
   const lease = cfg.lease ?? (await heldBy(ctx, actor))?.name;
   if (!lease) throw new Error("no_lease: you hold no work here");
   const { p, kind } = await locked(lease, async () => {
     const p = await mine(ctx, lease, actor);
     if (p.properties.status !== "open") throw new Error("lease_closed: that work was handed in");
-    const kind = await kindOf(ctx, p.properties.skill);
+    const kind = (await kindOf(ctx, p.properties.skill)) ?? (p.properties.ask_id ? asIs(p.properties.skill) : undefined);
     if (!kind) throw new Error(`lease_closed: no page here declares ${p.properties.skill} now`);
     const now = Date.now();
     const kept = p.properties.kept === true;
@@ -486,6 +573,7 @@ async function handedIn(ctx: any, p: Node, kind: Kind): Promise<Record<string, u
 async function accept(ctx: any, p: Node): Promise<void> {
   const now = Date.now();
   await edit(ctx, p.ref_id, { status: "accepted", settled_at: now }, ["why"]);
+  if (p.properties.ask_id) return answerAsk(ctx, p);
   const skill = await byName(ctx, SKILL, p.properties.skill);
   if (!startOf(skill?.properties)) return;
   const files = filesOf(p);
@@ -498,6 +586,21 @@ async function accept(ctx: any, p: Node): Promise<void> {
     if (run) await edit(ctx, p.ref_id, { workflow: run.workflow, run_id: run.runId });
   } catch (err) {
     await edit(ctx, p.ref_id, { why: `Its workflow did not start: ${whyOf(err)}` });
+  }
+}
+
+/** A try a run asked for, accepted: its files go into that run, and the run goes on with the answer. */
+async function answerAsk(ctx: any, p: Node): Promise<void> {
+  const ask = await byName(ctx, ASK, String(p.properties.ask_id));
+  const q = ask?.properties;
+  if (!ask || !q || q.status === "accepted" || q.status === "ended") return;
+  try {
+    const attachments = await copyFiles(ctx, p.name!, String(q.run_id), filesOf(p));
+    await edit(ctx, ask.ref_id, { task: p.name, status: "accepted", answer: p.properties.answer ?? "null", by: PRACTICE_BY, attachments: JSON.stringify(attachments), settled_at: Date.now() }, ["why"]);
+    await edit(ctx, p.ref_id, { workflow: q.workflow, run_id: q.run_id });
+    wake(ctx, q.workflow, q.run_id);
+  } catch (err) {
+    await edit(ctx, p.ref_id, { why: `Its run did not go on: ${whyOf(err)}` });
   }
 }
 
@@ -528,7 +631,7 @@ export async function practiceUnchecked(ctx: any, check: Node, why: string): Pro
 
 /** `skip`: let a try go, with its files. */
 export async function skip(ctx: any, cfg: { lease?: string }): Promise<Record<string, unknown>> {
-  const actor = practising(ctx);
+  const actor = await practising(ctx);
   const lease = cfg.lease ?? (await heldBy(ctx, actor))?.name;
   if (!lease) throw new Error("no_lease: you hold no work here");
   return locked(lease, async () => {
@@ -536,7 +639,9 @@ export async function skip(ctx: any, cfg: { lease?: string }): Promise<Record<st
     if (p.properties.status !== "open" && p.properties.status !== "returned") throw new Error("lease_closed: that work was handed in");
     const artifacts = ctx?.services?.artifacts;
     if (typeof artifacts?.remove === "function") for (const f of filesOf(p)) await artifacts.remove(p.name, f.path).catch(() => undefined);
-    await remove(ctx, p.ref_id);
+    // A run asked for it: it waits for someone else.
+    if (p.properties.ask_id) await edit(ctx, p.ref_id, { status: "waiting", attachments: "[]" }, ["worker", "answer", "why"]);
+    else await remove(ctx, p.ref_id);
     return { ok: true };
   });
 }
@@ -568,7 +673,7 @@ function itemOf(p: Node, withFiles: boolean): Record<string, unknown> {
 
 /** `history`: the person's tries, newest first; `kept`, those saved as they go; `lease`, that one with every file. */
 export async function history(ctx: any, cfg: { lease?: string; kept?: boolean; all?: boolean; group?: string; groups?: boolean }): Promise<Record<string, unknown>> {
-  const actor = practising(ctx);
+  const actor = await practising(ctx);
   if (cfg.group || cfg.groups) return { items: [], ...(cfg.groups ? { groups: [] } : {}) };
   if (cfg.lease) {
     const p = await byName(ctx, PRACTICE, cfg.lease);
@@ -587,11 +692,11 @@ export async function history(ctx: any, cfg: { lease?: string; kept?: boolean; a
   return { items };
 }
 
-/** `me`: the person as a worker here: this page's kinds of work, unpaid. Anyone but an admin may try nothing. */
+/** `me`: the person as a worker here: this page's kinds of work, unpaid. Anyone who may not try is `new`. */
 export async function me(ctx: any): Promise<Record<string, unknown>> {
   const actor = typeof ctx?.actor === "string" ? ctx.actor : "";
   const balance = { totalMsat: 0, heldMsat: 0, withdrawableMsat: 0 };
-  if (!actor || ctx?.app?.admin !== true) return { actor, status: "new", types: [], balance };
+  if (!(await mayTry(ctx))) return { actor, status: "new", types: [], balance };
   const kinds = await kindsOf(ctx, typeof ctx?.app?.name === "string" ? ctx.app.name : undefined);
   const own = await find(ctx, PRACTICE, { worker: actor }, { orderBy: "made_at", desc: true, limit: 200 });
   const now = Date.now();
