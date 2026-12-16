@@ -14,7 +14,30 @@ export const STEP = {
   review: "stakwork/client/review",
   spent: "stakwork/client/spent",
   workPages: "stakwork/client/work-pages",
+  // strut's own: a page's journeys, as claims, nothing played.
+  claims: "app/claims",
+  runTests: "stakwork/client/run-tests",
+  testRun: "stakwork/client/test-run",
 } as const;
+
+/** How a run of a page's tests stands (`test-run`). */
+export interface TestRun {
+  status: string;
+  passed?: number;
+  failed?: number;
+  notPlayed?: number;
+  error?: string;
+}
+
+/** A page's tests as strut's `app/claims` answers them. */
+export interface Claims {
+  app: string;
+  version?: string;
+  journeys: Array<{ journey: string; claim: string; status: "supported" | "refuted" | "stale" | "unknown"; verdict?: string; at?: string }>;
+}
+
+/** How a test stands, in the page's words. */
+export const testWords: Record<string, string> = { supported: "Passes", refuted: "Fails", stale: "Out of date", unknown: "Not run" };
 
 export interface Status {
   link: { ok: boolean; error?: string; checkedAt?: number; okAt?: number; lastError?: string };

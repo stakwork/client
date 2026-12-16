@@ -919,4 +919,58 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     assert.ok(!(await nodes(A, CLIENT, "StakworkClientPractice")).some((p) => p.properties.ask_id), "no try a run asked is on Acme's box");
     assert.deepEqual((await staff("tasks", { skill: "try-asked" })).tasks, []);
   });
+
+  /** Call a step as a page of a box does, through its own door: the page's identity, then `step_run` on `/mcp`, as `as`. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const asPage = async (box: Box, app: string, as: string, type: string, config: Record<string, unknown> = {}): Promise<any> => {
+    const listed = (req(box, "/apps").then((r) => r.json()) as Promise<{ apps: Array<{ name: string; activeVersion?: string }> }>);
+    const found = (await listed).apps.find((a) => a.name === app);
+    assert.ok(found, `${box.name} has ${app}`);
+    const base = `/apps/${encodeURIComponent(app)}/${found.activeVersion ?? "v1"}/files`;
+    const { token } = (await req(box, base)).json() as { token: string };
+    const identity = /name="strut-app-token" content="([^"]+)"/.exec((await req(box, `${base}/dist/index.html?t=${encodeURIComponent(token)}`)).text)?.[1];
+    assert.ok(identity, `${app} on ${box.name} has an identity`);
+    const res = await box.strut.app.request("/mcp", {
+      method: "POST",
+      headers: { ...admin, accept: "application/json, text/event-stream", "x-strut-actor": as },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "step_run", arguments: { app: identity, type, config } } }),
+    });
+    const body = await res.text();
+    const line = body.split("\n").find((l) => l.startsWith("data: "));
+    const msg = JSON.parse(line ? line.slice(6) : body);
+    if (msg.error) throw new Error(`${type}: ${JSON.stringify(msg.error)}`);
+    const text = msg.result?.content?.[0]?.text ?? "null";
+    if (msg.result?.isError) throw new Error(`${type}: ${text}`);
+    return JSON.parse(text);
+  };
+
+  it("the page shows each work page's tests, its journeys as they stand, and runs them", async () => {
+    const { A } = boxes;
+    // A work page of Acme's with a journey beside its app.yaml.
+    const dir = join(roots[0]!, `app-A-acme-tested-${Date.now()}`);
+    await mkdir(join(dir, "src"), { recursive: true });
+    await mkdir(join(dir, "journeys"), { recursive: true });
+    await writeFile(join(dir, "app.yaml"), workPage("  tested-pages:\n    title: Tested pages\n    keep: true\n    attachments: { max: 5, types: [text/plain] }"));
+    await writeFile(join(dir, "src", "App.tsx"), "export default function App() { return <main>Tested pages</main>; }\n");
+    await writeFile(join(dir, "journeys", "scan.yaml"), "claim: A worker scans the pages and sends them\nas: worker\nseed:\n  task_types: [tested-pages]\nsteps:\n  - open: .\n  - expect: { text: [Tested pages] }\n");
+    const published = await A.strut.apps.publish(dir, "acme-tested", { surface: "person" });
+    assert.ok(published.ok, published.ok ? "" : published.errors.join("\n"));
+
+    // The page reads them through its own door, as Jo: never run yet.
+    const page = (type: string, config: Record<string, unknown> = {}) => asPage(A, `${CLIENT}/link`, "jo", type, config);
+    const claims = await until(() => page("app/claims", { name: "acme-tested" }), (c) => c?.journeys?.length === 1, "the page's journey is recorded as its claim");
+    assert.deepEqual(
+      claims.journeys.map((j: { journey: string; claim: string; status: string }) => [j.journey, j.claim, j.status]),
+      [["scan", "A worker scans the pages and sends them", "unknown"]],
+    );
+    // Run starts strut's own journeys workflow for that page, and the page follows it.
+    const started = await page(`${CLIENT}/run-tests`, { app: "acme-tested" });
+    assert.ok(started.runId, JSON.stringify(started));
+    const run = await until(() => page(`${CLIENT}/test-run`, { runId: started.runId }), (r) => r.status !== "running" && r.status !== "waiting", "the tests' run ends", 60_000);
+    assert.ok(["success", "error"].includes(run.status), JSON.stringify(run));
+    // Only a work page of this box; strut's other test steps stay out of the page's reach; and only for an admin.
+    await assert.rejects(page(`${CLIENT}/run-tests`, { app: `${CLIENT}/link` }), /not_a_work_page/);
+    await assert.rejects(page("app/verify", { apps: ["acme-tested"] }), /app\/verify/);
+    await assert.rejects(step(A, `${CLIENT}/run-tests`, { app: "acme-tested" }, "kim", { name: `${CLIENT}/link` }), /admin_only/);
+  });
 });

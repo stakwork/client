@@ -80,7 +80,12 @@ boxes are its `customers-contract.md`.
     workers' calls on it did is counted on its box: the copy they get (and
     a note when the version here is newer), and over the last day the
     calls, failures by step, and the warnings strut gave, each with what to
-    fix.
+    fix. Then each page's **Tests**: its journeys, each as it stands on the
+    version here (passes, fails and where it stopped, out of date, or not
+    run), read with strut's own `app/claims`, and Run, which plays them on
+    a throwaway copy of this box with practice underneath (`run-tests`
+    starts strut's `journeys` workflow, `test-run` follows it). The page
+    grants no workflow of strut's, so a box without one still installs it.
   - **Tasks**: newest first, fifty to a page. One opens to its answer as
     labelled fields (nothing when it is empty), its pages as a grid of
     numbered thumbnails that open large with previous and next, what the

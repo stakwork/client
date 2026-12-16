@@ -1,8 +1,9 @@
 // Work pages: each page of this box whose work Stakwork's workers do. Stakwork
 // serves its workers a copy of the page, so what their calls on it did is
 // counted on Stakwork's box: the copy it serves, and over the last day the
-// calls and failures by step, and the warnings, each with what to fix. In
-// Stakwork's own admin page's style (Stat, Section, Table, Badge).
+// calls and failures by step, and the warnings, each with what to fix. Then
+// the page's tests here (PageTests). In Stakwork's own admin page's style
+// (Stat, Section, Table, Badge).
 import { useQuery } from "@tanstack/react-query";
 import { useStrutClient } from "@strut/kit";
 import { TriangleAlert } from "lucide-react";
@@ -11,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 import { STEP, fmtWhen, stepText, type PageWarning, type Skill, type WorkPage } from "../lib/view";
 import { Empty, ErrorLine, Loading, Note, Section, Stat } from "./bits";
+import { PageTests } from "./PageTests";
 
 export function WorkPages(props: { skills: Skill[] }) {
   const client = useStrutClient();
@@ -100,6 +102,8 @@ function PageCard({ page, titleOf }: { page: WorkPage; titleOf: (name: string) =
           ))}
         </>
       ) : null}
+
+      {page.here ? <PageTests app={page.app} /> : null}
     </div>
   );
 }
