@@ -147,6 +147,22 @@ export interface WorkPage {
   copy?: { name: string; version: string; copiedAt: number };
   usage?: { since?: string; lastCallAt?: string; hour: Totals; day: Totals; types: Array<Totals & { type: string }>; warnings: PageWarning[] };
   here?: { version: string; publishedAt?: number };
+  /** Stakwork's box could not copy it, so its copy is missing or older: the version here it tried, when, and why. */
+  copyFailed?: { version?: string; at: number; why: string };
+}
+
+/** Why Stakwork's box could not copy a work page of this box, in this box's words, from the reason it gave. */
+export function copyFailedText(why: string): string {
+  const test = /(?:^|; )journeys\/[^:;]+: no app "([^"]+)"/.exec(why);
+  if (test) return `its test names an app Stakwork doesn't have (${test[1]})`;
+  const kit = /"([^"]+)" is not in the app kit/.exec(why);
+  if (kit) return `its code imports ${kit[1]}, which Stakwork doesn't have`;
+  if (/lists no app/.test(why)) return "the link doesn't share it with Stakwork";
+  if (/answered 40[13]\b/.test(why)) return "this box refused Stakwork's link";
+  if (/could not be reached|fetch failed|ECONNREFUSED|answered 5\d\d\b|^peer_unknown/.test(why)) return "Stakwork couldn't reach this box";
+  if (/is an app of this box that no copy made/.test(why)) return "Stakwork has its own page by that name";
+  const first = why.split("; ")[0]!.trim();
+  return first.length > 160 ? `${first.slice(0, 159)}…` : first;
 }
 
 /** A step a work page calls, in words: one of Stakwork's worker steps by its job (`next`), any other by its name. */

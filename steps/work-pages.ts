@@ -9,7 +9,8 @@ import { adminOnly } from "./_page.js";
  * what workers' calls on it did is counted there, never here: calls and
  * failures by step over the last day, and the warnings strut's app monitor
  * gave, each with what to fix. Beside each, the version live here, so the
- * page can say when the copy is older than this box's page.
+ * page can say when the copy is older than this box's page; and when
+ * Stakwork's box could not copy it, which version and why (`copyFailed`).
  */
 type Mine = { version: string; createdAt?: string; versions?: Record<string, { createdAt?: string }> };
 
@@ -17,8 +18,9 @@ export default defineStep({
   type: "stakwork/client/work-pages",
   effect: "read",
   description:
-    "Each work page of this box as Stakwork's box serves it to its workers: { pages: [{ app, title?, skills, copy?: { name, version, copiedAt }, usage?: { since?, lastCallAt?, hour, day, types, warnings }, here?: { version, publishedAt } }] }. " +
-    "`copy` is Stakwork's copy (absent until it serves one) and `usage` what workers' calls on it did there: `hour` and `day` { calls, errors, bytes, ms }, `types` the last day by step, `warnings` each with `message` and `fix`. `here` is the version live on this box. For this box's admins.",
+    "Each work page of this box as Stakwork's box serves it to its workers: { pages: [{ app, title?, skills, copy?: { name, version, copiedAt }, usage?: { since?, lastCallAt?, hour, day, types, warnings }, copyFailed?: { version?, at, why }, here?: { version, publishedAt } }] }. " +
+    "`copy` is Stakwork's copy (absent until it serves one) and `usage` what workers' calls on it did there: `hour` and `day` { calls, errors, bytes, ms }, `types` the last day by step, `warnings` each with `message` and `fix`. " +
+      "`copyFailed` says Stakwork's box could not copy the page, so `copy` is missing or older: the version of this box's it tried, when (ms), and why. `here` is the version live on this box. For this box's admins.",
   input: z.object({}).passthrough(),
   output: z.any(),
   async run(_cfg, ctx) {
