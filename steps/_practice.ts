@@ -512,12 +512,13 @@ async function sendBack(ctx: any, id: string, why: string): Promise<void> {
 export async function practiceVerdict(ctx: any, check: Node): Promise<void> {
   const c = check.properties;
   const ok = c.ok === true;
+  // The verdict first: what the check said stands before the try moves on.
+  await edit(ctx, check.ref_id, { status: ok ? "ok" : "rejected" });
   const p = await byName(ctx, PRACTICE, String(c.task));
   if (p?.properties.status === "checking") {
     if (ok) await accept(ctx, p);
     else await sendBack(ctx, p.name!, typeof c.why === "string" && c.why ? c.why : SENT_BACK);
   }
-  await edit(ctx, check.ref_id, { status: ok ? "ok" : "rejected" });
 }
 
 /** A check of a try that could not say: the try goes back, saying why, so the person sees it. */
