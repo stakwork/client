@@ -6,7 +6,7 @@ attributes:
   # The kind of work, by name.
   skill: string
   # The person trying it, on this box.
-  worker: string
+  worker: "?string"
   # open (in their hands) | checking (handed in, the check is running) |
   # returned (the check sent it back: why) | accepted
   status: string
