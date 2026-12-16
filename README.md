@@ -14,8 +14,11 @@ boxes are its `customers-contract.md`.
   switched off until Stakwork's staff switch it on and set its pay. A
   refusal there, or a link that is down, fails the publish, saying why.
   The page grants the worker steps under its `worker:`
-  (`stakwork/client/next`, `submit`, …): they run on Stakwork's box, where
-  it copies the page for its workers, so this package has none.
+  (`stakwork/client/next`, `submit`, …). For Stakwork's workers they run on
+  Stakwork's box, which keeps a copy of the page; here they are a try (see
+  Practice, below). Each kind of work is kept here too, as the page wrote it.
+  A box with no record for Stakwork's box at all (a journey's copy of this
+  one) keeps the work here alone, and the publish goes on.
 - **`ask`** (strut's `human` step): hands the task to Stakwork (`hand-out`),
   with the run's files the step names, and the run waits. A skill that
   isn't the customer's fails the step, saying why. If Stakwork can't be
@@ -35,6 +38,36 @@ boxes are its `customers-contract.md`.
 - **`cancel`**: a cancelled run cancels its task on Stakwork.
 - **Check-in**: every minute, reads what changed since the last look, in
   case a call from Stakwork was missed.
+- **Practice** (`provides.worker`: `next`, `save`, `submit`, `skip`, `file`,
+  `history`, `me`, `list`; `steps/_practice.ts`): this box's admins try a
+  work page here as a worker would, and nothing reaches Stakwork. Nobody on
+  this box is one of Stakwork's workers, so every worker call here is a try.
+  - A try is handed out in the kit's shape, marked `practice` and unpaid,
+    for work saved as it goes and work a worker starts, asked for by name.
+    Work this box's workflows ask for has nothing to try here.
+  - Handed in, it is held to the declared answer and file rule. The kind of
+    work's check here runs on it, as on a worker's answer: OK accepts it,
+    not OK sends it back with why, and the page shows it as a worker sees
+    it. With no check it is accepted as it is handed in.
+  - Accepted, the workflow the work starts runs with it, and its worker
+    (`by`) is `Practice`.
+  - Anyone but an admin may try nothing: `me` says `new`, and `next` is
+    refused. A try earns nothing: no balance and no withdraw.
+- **Tests: a page's journeys** (`provides.journey`: `journey-read`,
+  `journey-seed`). A work page's tests are strut's journeys
+  (`journeys/*.yaml` beside its `app.yaml`), written as any worker app's are:
+  `as: worker`, `seed.task_types` naming its kinds of work, a fake camera,
+  `check` on what its workflow recorded. Strut plays them on a throwaway copy
+  of this box, with no link to Stakwork, and practice underneath:
+  - `journey-read`, on this box: each kind of work the journey names, as a
+    page here declares it, with its check and start workflows, which go to
+    the copy too, as do the workflows the journey starts
+    (`seed.packages.stakwork/client.start`);
+  - `journey-seed`, on the copy: sets them up there, and lets the journey's
+    invited people try the work as an admin does;
+  - on the copy a run's `human` step is a try too: the journey's worker
+    takes it with `next`, and its accepted answer goes on in that run, by
+    `Practice`.
 - **The page, "Stakwork"** (`stakwork/client/link`): a simple version of
   Stakwork's own admin page, built from that page's own parts (copied into
   `apps/link/src/components`), for this customer's work alone, read through

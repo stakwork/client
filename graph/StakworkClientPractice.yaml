@@ -1,0 +1,40 @@
+domain: stakwork_client
+type_description: A try of this box's own work by one of its admins, on a work page here, as a worker does it; nothing of it reaches Stakwork
+attributes:
+  # Its id: the page's lease, and where its files are kept.
+  name: string
+  # The kind of work, by name.
+  skill: string
+  # The person trying it, on this box; none while nobody has it.
+  worker: "?string"
+  # waiting (asked by a run on a journey's copy, nobody has it yet) | open
+  # (in their hands) | checking (handed in, the check is running) |
+  # returned (the check sent it back: why) | accepted
+  status: string
+  # Work saved as it goes (`keep: true`): no time limit.
+  kept: "?boolean"
+  # What the page was handed, the answer, and its files
+  # ([{ name, mediaType, size, path, sha }]), as JSON text.
+  show: "?string"
+  answer: "?string"
+  attachments: "?string"
+  # Why the check sent it back.
+  why: "?string"
+  made_at: float
+  # When its time runs out (work handed in whole), when it was handed in,
+  # and when it was accepted.
+  expires_at: "?float"
+  handed_at: "?float"
+  settled_at: "?float"
+  # The run its accepted answer started here, with the answer as its worker's.
+  workflow: "?string"
+  run_id: "?string"
+  # On a journey's copy, a try of work a run asks for: the ask that run's
+  # human step made (StakworkClientAsk), and the run's files it names for
+  # the worker, kept with the try ([{ name, mediaType, size, path }], JSON).
+  ask_id: "?string"
+  show_files: "?string"
+key_spec: name
+find_by: [name, worker, skill, status]
+embed: false
+untyped_search: false

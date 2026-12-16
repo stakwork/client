@@ -105,7 +105,7 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
   type Box = { strut: any; graph: any; url: string; name: string };
   const boxes: Record<"S" | "A", Box> = {} as Record<"S" | "A", Box>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let engine: any, runSingleStep: any;
+  let engine: any, runSingleStep: any, kit: any;
   const tokens = { acmeOnS: "", stakworkOnA: "" };
 
   const admin = { authorization: `Bearer ${KEY}`, "content-type": "application/json" };
@@ -199,7 +199,7 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     ({ runSingleStep } = await from("run-step.ts"));
     engine = testBackends().find((b: { kind: string }) => b.kind === "ladybug");
     assert.equal(engine.skip, false, String(engine.skip));
-    const kit = await kitForTests();
+    kit = await kitForTests();
     for (const name of ["S", "A"] as const) {
       const root = await mkdtemp(join(tmpdir(), `stakwork-client-${name}-`));
       roots.push(root);
@@ -635,5 +635,288 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
       assert.equal((await req(A, "/peers/stakwork", { method: "PUT", body: { baseUrl: S.url, token: tokens.acmeOnS, label: "Stakwork" } })).status, 200);
     }
     assert.equal((await jo("status", {})).link.ok, true);
+  });
+
+  // ── PRACTICE (steps/_practice.ts): Acme's admins try a work page of theirs on their own box ──
+
+  /** Jo, Acme's admin, on a work page of Acme's on their box: the page's worker steps. */
+  const tries = (page: string) => (job: string, config: Record<string, unknown> = {}) => step(boxes.A, `${CLIENT}/${job}`, config, "jo", { name: page, admin: true });
+  const text = (name: string, body: string, at?: number) => ({ name, mediaType: "text/plain", data: b64(body), ...(at !== undefined ? { at } : {}) });
+
+  it("practice: Jo tries a work page on Acme's box; the check sends it back once, then says OK, and the workflow starts with the pages, by Practice; nothing reaches Stakwork", async () => {
+    const { A } = boxes;
+    await A.strut.workspace.publishWorkflow("try-flow", "v1", {
+      steps: [
+        { id: "scan", type: "human", config: { task: "try-pages" } },
+        { id: "done", type: "pack", config: { title: "{{ scan.answer.title }}", by: "{{ scan.by }}", pages: "{{ scan.attachments }}" } },
+      ],
+    });
+    await A.strut.workspace.setWorkflowOwner("try-flow", "jo");
+    const published = await publishApp(
+      A,
+      "acme-try",
+      workPage(
+        [
+          "  try-pages:",
+          "    title: Scan the pages",
+          "    answer: { type: object, properties: { title: { type: string } } }",
+          "    attachments: { min: 1, max: 5, types: [text/plain] }",
+          "    keep: true",
+          "    start: try-flow",
+          "  try-asked:",
+          "    title: Asked by a workflow",
+        ].join("\n"),
+      ),
+    );
+    assert.ok(published.ok, published.ok ? "" : published.errors.join("\n"));
+    await jo("save-skill", { name: "try-pages", check: "scan-check" });
+    const page = tries("acme-try");
+
+    // Who: Jo is a worker here for this page's work, unpaid; a member who is not an admin may try nothing.
+    const me = await page("me");
+    assert.equal(me.status, "active");
+    assert.deepEqual(me.types.map((t: { name: string; payMsat: number }) => `${t.name} ${t.payMsat}`).sort(), ["try-asked 0", "try-pages 0"]);
+    assert.deepEqual(me.balance, { totalMsat: 0, heldMsat: 0, withdrawableMsat: 0 });
+    assert.equal((await step(A, `${CLIENT}/me`, {}, "kim", { name: "acme-try" })).status, "new");
+    await assert.rejects(step(A, `${CLIENT}/next`, { type: "try-pages" }, "kim", { name: "acme-try" }), /not_active/);
+
+    // A try of work saved as it goes: marked practice, unpaid, no time limit; asked again while empty, the same one.
+    const got = await page("next", { type: "try-pages" });
+    assert.deepEqual([got.type, got.practice, got.kept, got.payMsat, got.attachments], ["try-pages", true, true, 0, { min: 1, max: 5, types: ["text/plain"] }]);
+    assert.equal((await page("next", { type: "try-pages" })).lease, got.lease);
+    // Work this box's workflows ask for has nothing to try here.
+    assert.deepEqual(await page("next", { type: "try-asked" }), { none: true });
+
+    // Saved a page at a time; a save sent again adds nothing; a type the work does not take is refused.
+    let saved = await page("save", { lease: got.lease, add: [text("p1.txt", "Chapter 1")], answer: { title: "On Lost Maps" } });
+    assert.deepEqual(saved.files.map((f: { name: string }) => f.name), ["p1.txt"]);
+    saved = await page("save", { lease: got.lease, add: [text("p1.txt", "Chapter 1")] });
+    assert.equal(saved.files.length, 1);
+    await assert.rejects(page("save", { lease: got.lease, add: [{ name: "x.png", mediaType: "image/png", data: b64("png") }] }), /bad_answer/);
+    // Another person's try is not theirs.
+    await assert.rejects(step(A, `${CLIENT}/save`, { lease: got.lease, add: [text("p2.txt", "x")] }, "lee", { name: "acme-try", admin: true }), /no_lease/);
+
+    // Handed in: the check runs here, on its first page, and sends it back.
+    assert.deepEqual(await page("submit", { lease: got.lease }), { ok: true, judging: true });
+    const back = await until(
+      async () => (await page("history", { kept: true })).items.find((i: { lease: string }) => i.lease === got.lease),
+      (i) => i?.review?.verdict === "rejected",
+      "the check sends the try back",
+    );
+    assert.equal(back.review.why, "Start with the title page");
+    assert.equal(back.status, "submitted");
+
+    // Fixed: the title page goes first, and the check says OK.
+    const fix = await page("next", { from: got.lease });
+    assert.equal(fix.lease, got.lease);
+    assert.equal(fix.sentBack.why, "Start with the title page");
+    saved = await page("save", { lease: got.lease, add: [text("p0.txt", "Title: On Lost Maps", 0)] });
+    assert.deepEqual(saved.files.map((f: { name: string }) => f.name), ["p0.txt", "p1.txt"]);
+    await page("submit", { lease: got.lease });
+    const ok = await until(
+      async () => (await page("history", { lease: got.lease })).items[0],
+      (i) => i?.review?.verdict === "ok" && !!i?.reply,
+      "the check says OK and the workflow starts",
+    );
+    assert.deepEqual(ok.kept.files.map((f: { name: string }) => f.name), ["p0.txt", "p1.txt"]);
+    const file = await page("file", { lease: got.lease, path: ok.kept.files[0].path });
+    assert.equal(Buffer.from(file.base64 ?? "", "base64").toString() || file.text, "Title: On Lost Maps");
+
+    // The workflow the work starts ran with the try, as its owner, by Practice.
+    const done = await ended(A, "try-flow", ok.reply.show.runId);
+    assert.equal(done.status, "success", JSON.stringify(done.error));
+    assert.equal(done.actor, "jo");
+    assert.deepEqual([done.output.title, done.output.by], ["On Lost Maps", "Practice"]);
+    assert.deepEqual(done.output.pages.map((p: { name: string }) => p.name), ["p0.txt", "p1.txt"]);
+    assert.equal(Buffer.from(await A.strut.services.artifacts.read(ok.reply.show.runId, done.output.pages[1].path)).toString(), "Chapter 1");
+    // Its two checks ran here; nothing of it reached Stakwork.
+    const checks = await nodes(A, CLIENT, "StakworkClientCheck", { task: got.lease });
+    assert.deepEqual(checks.map((c) => c.properties.status).sort(), ["ok", "rejected"]);
+    assert.deepEqual((await staff("tasks", { skill: "try-pages" })).tasks, []);
+
+    // A new try, let go: gone, with nothing handed in.
+    const other = await page("next", { type: "try-pages" });
+    assert.notEqual(other.lease, got.lease);
+    await page("skip", { lease: other.lease });
+    assert.ok(!(await page("history", {})).items.some((i: { lease: string }) => i.lease === other.lease));
+  });
+
+  it("practice: a box with no link to Stakwork keeps a page's work here, and its admin tries it there", async () => {
+    const { A, S } = boxes;
+    await A.strut.workspace.publishWorkflow("offline-flow", "v1", {
+      steps: [
+        { id: "scan", type: "human", config: { task: "offline-scan" } },
+        { id: "done", type: "pack", config: { by: "{{ scan.by }}", pages: "{{ scan.attachments }}" } },
+      ],
+    });
+    await A.strut.workspace.setWorkflowOwner("offline-flow", "jo");
+    assert.equal((await req(A, "/peers/stakwork", { method: "DELETE" })).status, 200);
+    try {
+      const published = await publishApp(A, "acme-offline", workPage("  offline-scan:\n    title: Scan offline\n    attachments: { max: 3, types: [text/plain] }\n    start: offline-flow"));
+      assert.ok(published.ok, published.ok ? "" : published.errors.join("\n"));
+      // Another app here that declares the same work is refused.
+      const taker = await publishApp(A, "acme-offline-2", workPage("  offline-scan:\n    title: Mine"));
+      assert.equal(taker.ok, false);
+      assert.match(taker.ok ? "" : taker.errors.join("\n"), /offline-scan is acme-offline's work/);
+      // Work handed in whole, which a worker starts: no check named, so it is accepted as it is handed in.
+      const page = tries("acme-offline");
+      const got = await page("next", { type: "offline-scan" });
+      assert.deepEqual([got.practice, got.kept], [true, undefined]);
+      assert.ok(got.expires > Date.now() && got.expires < Date.now() + 601_000, String(got.expires));
+      await assert.rejects(page("submit", { lease: got.lease, answer: { extra: 1 } }), /bad_answer/);
+      assert.deepEqual(await page("submit", { lease: got.lease, answer: {}, attachments: [text("a.txt", "one")] }), { ok: true });
+      const item = (await page("history", {})).items.find((i: { lease: string }) => i.lease === got.lease);
+      assert.equal(item.review.verdict, "ok");
+      const done = await ended(A, "offline-flow", item.reply.show.runId);
+      assert.equal(done.status, "success", JSON.stringify(done.error));
+      assert.deepEqual([done.output.by, done.output.pages.map((p: { name: string }) => p.name)], ["Practice", ["a.txt"]]);
+    } finally {
+      assert.equal((await req(A, "/peers/stakwork", { method: "PUT", body: { baseUrl: S.url, token: tokens.acmeOnS, label: "Stakwork" } })).status, 200);
+    }
+    // Stakwork never heard of it.
+    assert.ok(!(await staff("skills", {})).skills.some((k: { name: string }) => k.name === "offline-scan"));
+  });
+
+  // ── A JOURNEY'S COPY of Acme's box (strut's journeys: a page's tests), with practice underneath ──
+
+  /** Call a page's step on a journey's copy as one of its people, as the page does: its identity, then `step_run`. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const onCopy = async (copy: any, actor: string, app: string, type: string, config: Record<string, unknown> = {}): Promise<any> => {
+    const listed = ((await (await copy.request("/apps")).json()) as { apps: Array<{ name: string; activeVersion?: string }> }).apps.find((a) => a.name === app);
+    assert.ok(listed, `the copy has ${app}`);
+    const base = `/apps/${encodeURIComponent(app)}/${listed.activeVersion ?? "v1"}/files`;
+    const { token } = (await (await copy.request(base)).json()) as { token: string };
+    const identity = /name="strut-app-token" content="([^"]+)"/.exec(await (await copy.request(`${base}/dist/index.html?t=${encodeURIComponent(token)}`)).text())?.[1];
+    assert.ok(identity, `${app} on the copy has an identity`);
+    const res = await copy.fetch(
+      new Request("http://journey.local/mcp", {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "step_run", arguments: { app: identity, type, config } } }),
+      }),
+      actor,
+    );
+    const body = await res.text();
+    const line = body.split("\n").find((l) => l.startsWith("data: "));
+    const msg = JSON.parse(line ? line.slice(6) : body);
+    if (msg.error) throw new Error(`${type}: ${JSON.stringify(msg.error)}`);
+    const text = msg.result?.content?.[0]?.text ?? "null";
+    if (msg.result?.isError) throw new Error(`${type}: ${text}`);
+    return JSON.parse(text);
+  };
+
+  it("journeys: Acme's page plays on a throwaway copy of its box in practice mode; the journey's worker answers a run's ask and tries the scanner, with the box's check and workflows; nothing reaches Stakwork or Acme's box", async () => {
+    const { A } = boxes;
+    const { openCopy, sourcePackages } = await from("journeys/copy.ts");
+    const { parseJourney } = await from("journeys/journey.ts");
+    const { Recorder } = await from("journeys/recorded.ts");
+    const { packageCache } = await from("packages/cache.ts");
+    const { listInstalledPackages } = await from("packages/installed.ts");
+    // A workflow that asks for work the page declares, with a file of its own for the worker.
+    await A.strut.workspace.publishWorkflow("asks-try", "v1", {
+      steps: [
+        { id: "photos", type: "write-files", config: { files: { "photos/map.txt": "A map of Ely" } } },
+        { id: "ask", type: "human", config: { task: "try-asked", show: { place: "Ely" }, files: ["photos/*.txt"] } },
+        { id: "done", type: "pack", config: { said: "{{ ask.answer.said }}", by: "{{ ask.by }}" } },
+      ],
+    });
+    await A.strut.workspace.setWorkflowOwner("asks-try", "jo");
+    const published = await publishApp(
+      A,
+      "acme-try",
+      workPage(
+        [
+          "  try-pages:",
+          "    title: Scan the pages",
+          "  try-asked:",
+          "    title: Asked by a workflow",
+          "    answer: { type: object, properties: { said: { type: string } } }",
+        ].join("\n"),
+      ),
+    );
+    assert.ok(published.ok, published.ok ? "" : published.errors.join("\n"));
+
+    // The journey's setup is strut's own call alone.
+    await assert.rejects(step(A, `${CLIENT}/journey-seed`, { ask: {}, people: { worker: { actor: "kim", invited: true } } }, "jo", { name: "acme-try", admin: true }), /strut_only/);
+
+    const cache = packageCache(roots[1]!);
+    const source = {
+      workspace: A.strut.workspace,
+      apps: A.strut.apps,
+      registry: () => A.strut.getRegistry(),
+      request: (path: string, init: RequestInit = {}) => A.strut.app.request(path, { ...init, headers: { ...admin, ...((init.headers as Record<string, string>) ?? {}) } }),
+      kit,
+      packages: async () => sourcePackages(await listInstalledPackages({ workspace: A.strut.workspace, cache, graph: A.graph }), (d: string) => cache.dirOf(d)),
+      runPackageStep: async (type: string, pkg: string, config: Record<string, unknown>) => {
+        const r = await runSingleStep(type, A.strut.getRegistry(), A.strut.services, { config, literalConfig: true, package: pkg });
+        if (r.status !== "success") throw new Error(r.error?.message ?? r.status);
+        return r.output;
+      },
+    };
+    const journey = parseJourney(
+      [
+        "claim: A worker answers a run's ask and scans pages on Acme's work page",
+        "as: worker",
+        "seed:",
+        "  task_types: [try-pages, try-asked]",
+        "  packages:",
+        `    ${CLIENT}: { start: [asks-try] }`,
+        "apps: []",
+        "steps:",
+        "  - open: .",
+        "",
+      ].join("\n"),
+      "acme-try",
+    );
+    const copy = await openCopy(source, { journey, apps: [{ name: "acme-try" }], fixtures: join(roots[1]!, "fixtures"), recorder: await Recorder.open(join(roots[1]!, "rec", "try.json"), "free") });
+    try {
+      const worker = copy.persona("worker")!.actor;
+      const page = (type: string, config: Record<string, unknown> = {}) => onCopy(copy, worker, "acme-try", `${CLIENT}/${type}`, config);
+      // The journey's worker may try the page's work; someone it did not invite may not.
+      const me = await page("me");
+      assert.equal(me.status, "active");
+      assert.deepEqual(me.types.map((t: { name: string }) => t.name).sort(), ["try-asked", "try-pages"]);
+      const uninvited = copy.persona("uninvited")!.actor;
+      assert.equal((await onCopy(copy, uninvited, "acme-try", `${CLIENT}/me`)).status, "new");
+      await assert.rejects(onCopy(copy, uninvited, "acme-try", `${CLIENT}/next`, { type: "try-asked" }), /not_active/);
+
+      // The run strut started on the copy asked: its ask is a try there, with the run's file.
+      const asked = await page("next", { type: "try-asked" });
+      assert.deepEqual([asked.practice, asked.show, asked.files], [true, { place: "Ely" }, ["map.txt"]]);
+      const map = await page("file", { lease: asked.lease, path: "map.txt" });
+      assert.equal(map.text ?? Buffer.from(map.base64, "base64").toString(), "A map of Ely");
+      assert.deepEqual(await page("submit", { lease: asked.lease, answer: { said: "Ely" } }), { ok: true });
+      const runs = async (workflow: string) => {
+        const r = (await (await copy.request(`/workflows/${workflow}/runs`)).json()) as { runs?: Array<{ runId: string; status: string }> } | Array<{ runId: string; status: string }>;
+        return Array.isArray(r) ? r : (r.runs ?? []);
+      };
+      const run = await until(() => runs("asks-try"), (r) => r.some((x) => x.status === "success"), "the run that asked goes on");
+      const done = (await (await copy.request(`/workflows/asks-try/runs/${run.find((x) => x.status === "success")!.runId}`)).json()) as { output?: { said?: string; by?: string } };
+      assert.deepEqual([done.output?.said, done.output?.by], ["Ely", "Practice"]);
+
+      // Work saved as it goes, with the box's check and the workflow it starts, read off Acme's box.
+      const got = await page("next", { type: "try-pages" });
+      assert.deepEqual([got.kept, got.practice], [true, true]);
+      await page("save", { lease: got.lease, add: [text("t.txt", "Title: On Ely"), text("c.txt", "Chapter 1")], answer: { title: "On Ely" } });
+      assert.deepEqual(await page("submit", { lease: got.lease }), { ok: true, judging: true });
+      const item = await until(
+        async () => (await page("history", { lease: got.lease })).items[0],
+        (i) => i?.review?.verdict === "ok" && !!i?.reply,
+        "the box's check says OK on the copy, and its workflow starts",
+      );
+      const flow = await until(
+        async () => (await (await copy.request(`/workflows/try-flow/runs/${item.reply.show.runId}`)).json()) as { status?: string; output?: { by?: string; pages?: Array<{ name: string }> } },
+        (r) => r.status === "success",
+        "the workflow the work starts ends on the copy",
+      );
+      assert.equal(flow.output?.by, "Practice");
+      assert.deepEqual(flow.output?.pages?.map((p) => p.name), ["t.txt", "c.txt"]);
+    } finally {
+      await copy.close();
+    }
+    // Acme's box is not the copy: it is no journey's copy, and nothing ran there.
+    assert.deepEqual(await nodes(A, CLIENT, "StakworkClientJourney"), []);
+    assert.ok(!(await nodes(A, CLIENT, "StakworkClientPractice")).some((p) => p.properties.ask_id), "no try a run asked is on Acme's box");
+    assert.deepEqual((await staff("tasks", { skill: "try-asked" })).tasks, []);
   });
 });
