@@ -11,7 +11,8 @@ boxes are its `customers-contract.md`.
 - **`declare`**: an app here that says `worker: stakwork/client` is a work
   page for Stakwork's workers. When it is published, its `tasks:` block
   goes to Stakwork (`declare-work`), where new work is the customer's,
-  switched off until Stakwork's staff switch it on and set its pay, and
+  switched off and unpaid until this box's admins switch it on and set its
+  pay on the page (below), and
   Stakwork's box lists the page, so it serves its workers a copy. A
   refusal there, or a link that is down, fails the publish, saying why.
   The page grants the worker steps under its `worker:`
@@ -74,9 +75,10 @@ boxes are its `customers-contract.md`.
   Stakwork's own admin page, built from that page's own parts (copied into
   `apps/link/src/components`), for this customer's work alone, read through
   the link. Workers show by label, never by name.
-  - **Work**: each kind of work at Stakwork, whether it is on there, what it
-    pays per page or per answer, and how many of its tasks wait for a
-    worker, are in progress, and wait for this box's OK. Under it, **Work
+  - **Work**: each kind of work at Stakwork, a switch to turn it on or off
+    and what it pays per page or per answer, both set here (`set-work`;
+    who may take it stays Stakwork's staff's), and how many of its tasks
+    wait for a worker, are in progress, and wait for this box's OK. Under it, **Work
     pages**: each work page of this box as Stakwork serves it to its
     workers (`work-pages`). Stakwork keeps a copy of the page, so what
     workers' calls on it did is counted on its box: the copy they get (and

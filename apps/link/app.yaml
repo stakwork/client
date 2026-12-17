@@ -1,7 +1,7 @@
 # Stakwork: this box's page for the client package, a simple version of
 # Stakwork's own admin page for this customer's work alone. Work (each kind
-# of work at Stakwork, whether Stakwork has it on, its pay, where its tasks
-# stand; and each work page as Stakwork serves it to its workers, with what
+# of work at Stakwork, with its switch and its pay, which this box's admins
+# set, and where its tasks stand; and each work page as Stakwork serves it to its workers, with what
 # their calls on it did there: calls, failures by step, warnings; and its
 # tests here, with Run), Tasks (each one's pages, answer and what the check
 # here said; Accept, or Send back with a reason), Spent (by month), and Link
@@ -41,6 +41,7 @@ grants:
     - stakwork/client/run-tests
     - stakwork/client/test-run
     - stakwork/client/status
+    - stakwork/client/set-work
     - stakwork/client/tasks
     - stakwork/client/task
     - stakwork/client/task-file

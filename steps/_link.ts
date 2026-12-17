@@ -36,6 +36,7 @@ export const STAKWORK = {
   review: "stakwork/stakwork/review",
   taskFile: "stakwork/stakwork/task-file",
   skills: "stakwork/stakwork/skills",
+  setWork: "stakwork/stakwork/set-work",
   tasks: "stakwork/stakwork/tasks",
   task: "stakwork/stakwork/task",
   spent: "stakwork/stakwork/spent",
