@@ -8,7 +8,7 @@ import { payText, type Skill } from "../lib/view";
 import { Empty, Note, Stat } from "./bits";
 
 export function Work(props: { skills: Skill[]; open: (skill: string) => void }) {
-  const work = props.skills.filter((s) => s.atStakwork);
+  const work = props.skills;
   const sum = (k: "open" | "working" | "checking") => work.reduce((n, s) => n + (s.tasks?.[k] ?? 0), 0);
   return (
     <section className="flex flex-col gap-5">

@@ -1,5 +1,5 @@
 import { z, defineStep } from "strut";
-import { SKILL, byName, find, startOf, type Node } from "./_graph.js";
+import { SKILL, byName, checkOf, find, startOf, type Node } from "./_graph.js";
 import { KIND_FIELDS, strutOnly, type KindSetup } from "./_journey.js";
 import { workflowThere } from "./_page.js";
 
@@ -7,8 +7,8 @@ import { workflowThere } from "./_page.js";
  * Strut asks, on this box, before it makes a journey's copy of it: each kind
  * of work the journey names (its `seed.task_types`, by name, or written in
  * the journey as `{ name, ...what a page declares }`), as this box has it:
- * what its page declares, the check named for it on the Stakwork page, and
- * the workflow it starts. Those workflows go to the copy too, and so do the
+ * what its page declares, and the workflows it names: its check, and the
+ * workflow it starts. Those workflows go to the copy too, and so do the
  * ones the journey asks the copy to start (`ask.start`: a run whose `human`
  * step asks for the work). A journey that names none takes every kind of
  * work a page here declares.
@@ -44,7 +44,8 @@ export default defineStep({
       const { name, ...declared } = t as { name: string } & Record<string, unknown>;
       const here = await byName(ctx, SKILL, name);
       const start = typeof declared.start === "string" && declared.start ? declared.start : undefined;
-      kinds.push({ ...(here ? take(here) : { name }), declared_task: JSON.stringify(declared), ...(start ? { declared_start: start } : {}) });
+      const check = typeof declared.check === "string" && declared.check ? declared.check : undefined;
+      kinds.push({ ...(here ? take(here) : { name }), declared_task: JSON.stringify(declared), ...(start ? { declared_start: start } : {}), ...(check ? { declared_check: check } : {}) });
     }
     const workflows = new Set<string>();
     for (const w of cfg.ask.start ?? []) {
@@ -52,7 +53,7 @@ export default defineStep({
       workflows.add(w);
     }
     for (const k of kinds) {
-      for (const w of [k.check, startOf(k)]) if (w && (await workflowThere(ctx, w)) !== false) workflows.add(w);
+      for (const w of [checkOf(k), startOf(k)]) if (w && (await workflowThere(ctx, w)) !== false) workflows.add(w);
     }
     return { data: { kinds }, workflows: [...workflows] };
   },

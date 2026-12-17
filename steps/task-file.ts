@@ -1,6 +1,7 @@
 import { z, defineStep } from "strut";
 import { STAKWORK, fetchStakwork, stakwork } from "./_link.js";
 import { adminOnly } from "./_page.js";
+import { tryFile, tryOf } from "./_practice.js";
 
 /** The most bytes a small copy is: a picture's is at most 360 px on its longest side. */
 const SMALL_MAX = 2 * 1024 * 1024;
@@ -11,6 +12,7 @@ const SMALL_MAX = 2 * 1024 * 1024;
  * at most 360 px on its longest side, as a page's grid of thumbnails draws
  * it. Stakwork's box hands a link to the file and its small copy; the copy
  * is read through the link, so fifty thumbnails are never fifty full pages.
+ * A file of a try is read here, whole.
  */
 export default defineStep({
   type: "stakwork/client/task-file",
@@ -22,6 +24,8 @@ export default defineStep({
   output: z.any(),
   async run(cfg, ctx) {
     adminOnly(ctx, "task-file");
+    const tried = await tryOf(ctx, cfg.task);
+    if (tried) return tryFile(ctx, tried, cfg.path);
     if (cfg.small) {
       const linked = (await stakwork(ctx, STAKWORK.taskFile, { task: cfg.task, path: cfg.path, link: true })) as { small?: string; mediaType?: string };
       if (typeof linked?.small === "string" && linked.small.startsWith("/")) {

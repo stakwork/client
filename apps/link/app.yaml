@@ -5,9 +5,9 @@
 # their calls on it did there: calls, failures by step, warnings; and its
 # tests here, with Run), Tasks (each one's pages, answer and what the check
 # here said; Accept, or Send back with a reason), Spent (by month), and Link
-# (whether the link works, and each skill's workflows here). Its steps answer this
-# box's admins alone, and read Stakwork's box through the link, which
-# answers for this customer's work alone, workers by label.
+# (whether the link works). Its steps answer this box's admins alone, and
+# read Stakwork's box through the link, which answers for this customer's
+# work alone, workers by label.
 #
 # Stakwork's box calls this app too, as its account here (`stakwork`, a
 # person token that opens only the apps): `changed`, which says one of its
@@ -47,6 +47,4 @@ grants:
     - stakwork/client/review
     - stakwork/client/spent
     - stakwork/client/work-pages
-    - stakwork/client/workflows
-    - stakwork/client/save-skill
     - stakwork/client/changed

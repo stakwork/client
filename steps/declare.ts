@@ -24,17 +24,23 @@ import { PEER, Refused, STAKWORK, stakwork, whyOf } from "./_link.js";
  * Another app here that declares the same work is refused, as Stakwork
  * refuses it.
  *
- * A kind of work with `start: <workflow>` is work a worker starts: its
- * accepted answer starts that workflow here (steps/_catch-up.ts). It is kept
- * on the skill's node as the app's (`declared_start`); one the link page
- * names (`start`) comes first. An app that leaves `start` out keeps the one
- * it named before, as Stakwork keeps a field an app leaves out.
+ * The page names the workflows here that each kind of work uses, kept on
+ * the skill's node:
+ * - `start: <workflow>` (`declared_start`) makes it work a worker starts:
+ *   its accepted answer starts that workflow here (steps/_catch-up.ts).
+ *   Stakwork is told it too, so it knows the work is a worker's to start.
+ * - `check: <workflow>` (`declared_check`) checks each answer before it is
+ *   accepted (steps/_catch-up.ts). It stays here: Stakwork's box is never
+ *   told it, and refuses an app that says how its work is checked.
+ *   `check: null` takes it off.
+ * One the app leaves out keeps the one it named before, as Stakwork keeps a
+ * field an app leaves out.
  */
 export default defineStep({
   type: "stakwork/client/declare",
   effect: "write",
   description:
-    "Strut's own call when an app on this box with `worker: stakwork/client` is published: { app, title, tasks }, its tasks: block as written. Hands it to Stakwork's box (declare-work) and answers { created, changed }; a refusal there fails the publish. With no link to Stakwork's box at all, the work is kept here alone.",
+    "Strut's own call when an app on this box with `worker: stakwork/client` is published: { app, title, tasks }, its tasks: block as written. Hands it to Stakwork's box (declare-work), each kind of work's `check` kept here alone, and answers { created, changed }; a refusal there fails the publish. With no link to Stakwork's box at all, the work is kept here alone.",
   input: z.object({ app: z.string().min(1), title: z.string().optional(), tasks: z.record(z.string(), z.unknown()) }),
   output: z.object({ created: z.array(z.string()), changed: z.array(z.string()) }),
   async run(cfg, ctx) {
@@ -46,7 +52,7 @@ export default defineStep({
     }
     let out: any;
     try {
-      out = await stakwork(ctx, STAKWORK.declareWork, { app: cfg.app, ...(cfg.title ? { title: cfg.title } : {}), tasks: cfg.tasks });
+      out = await stakwork(ctx, STAKWORK.declareWork, { app: cfg.app, ...(cfg.title ? { title: cfg.title } : {}), tasks: withoutChecks(cfg.tasks) });
     } catch (err) {
       if (err instanceof Refused) throw new Error(`Stakwork: ${err.message}`);
       throw new Error(`Stakwork's box could not be reached, so this app's work was not declared there; publish it again: ${whyOf(err)}`);
@@ -71,8 +77,29 @@ async function linked(ctx: any): Promise<boolean> {
   }
 }
 
+/** The block as Stakwork's box is told it: each kind of work's `check` is a
+ *  workflow here, and this box's alone. */
+function withoutChecks(tasks: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(tasks).map(([name, t]) => {
+      if (!t || typeof t !== "object" || Array.isArray(t)) return [name, t];
+      const { check: _, ...rest } = t as Record<string, unknown>;
+      return [name, rest];
+    }),
+  );
+}
+
+/** A kind of work's `check`: a workflow's name, null to take it off, or
+ *  undefined when the app leaves it out. */
+function checkNamed(name: string, check: unknown): string | null | undefined {
+  if (check === undefined || check === null) return check;
+  if (typeof check === "string" && check.trim()) return check.trim();
+  throw new Error(`${name}.check: the name of a workflow on this box that checks its answers, or null for none`);
+}
+
 /** What declaring these keeps here, read first and written once the
- *  declaration stands: each kind of work as the app wrote it, and its start. */
+ *  declaration stands: each kind of work as the app wrote it, and its
+ *  workflows here. */
 async function keptHere(ctx: any, app: string, tasks: Record<string, unknown>) {
   const created: string[] = [];
   const changed: string[] = [];
@@ -87,14 +114,17 @@ async function keptHere(ctx: any, app: string, tasks: Record<string, unknown>) {
     const declared_task = JSON.stringify(was && typeof was === "object" && p?.declared_app === app ? { ...was, ...now } : now);
     const start = now.start;
     const declared_start = typeof start === "string" && start.trim() ? start.trim() : undefined;
+    const declared_check = checkNamed(name, now.check);
     if (p?.declared_app && p.declared_app !== app) theirs.push([name, String(p.declared_app)]);
     if (!p?.declared_task) created.push(name);
     else if (p.declared_task !== declared_task) changed.push(name);
-    const data = { declared_app: app, declared_task, ...(declared_start ? { declared_start } : {}) };
-    if (p && Object.entries(data).every(([k, v]) => p[k] === v)) continue;
+    const data = { declared_app: app, declared_task, ...(declared_start ? { declared_start } : {}), ...(declared_check ? { declared_check } : {}) };
+    // None: neither the page's nor one named on the Stakwork page before.
+    const unset = declared_check === null ? ["declared_check", "check"].filter((k) => p?.[k]) : [];
+    if (p && !unset.length && Object.entries(data).every(([k, v]) => p[k] === v)) continue;
     writes.push(async () => {
       const ref = have ?? (await create(ctx, SKILL, { name, ...data }));
-      if (have || !(ref as { made: boolean }).made) await edit(ctx, ref.ref_id, data);
+      if (have || !(ref as { made: boolean }).made) await edit(ctx, ref.ref_id, data, unset);
     });
   }
   return {

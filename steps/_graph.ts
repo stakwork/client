@@ -19,10 +19,17 @@ export interface Node {
   properties: Record<string, any>;
 }
 
-/** The workflow an accepted answer to a skill starts here: the one the link
- *  page names, else the one its app declared (steps/declare.ts). */
+/** The workflow an accepted answer to a skill starts here: the one its work
+ *  page names (steps/declare.ts), else one named on the Stakwork page before
+ *  work pages named it. */
 export function startOf(skill: Record<string, any> | undefined): string | undefined {
-  for (const w of [skill?.start, skill?.declared_start]) if (typeof w === "string" && w) return w;
+  for (const w of [skill?.declared_start, skill?.start]) if (typeof w === "string" && w) return w;
+  return undefined;
+}
+
+/** The workflow that checks a skill's answers here, the same way. */
+export function checkOf(skill: Record<string, any> | undefined): string | undefined {
+  for (const w of [skill?.declared_check, skill?.check]) if (typeof w === "string" && w) return w;
   return undefined;
 }
 

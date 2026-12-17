@@ -25,7 +25,7 @@
  *
  * The shapes are Stakwork's (stakwork/stakwork `customers-contract.md`).
  */
-import { ASK, CHECK, LINK, SKILL, START, byName, create, edit, find, json, startOf, type Node } from "./_graph.js";
+import { ASK, CHECK, LINK, SKILL, START, byName, checkOf, create, edit, find, json, startOf, type Node } from "./_graph.js";
 import { CHECK_WORKFLOW, HANDING_MS, STARTING_MS, askId, askOf, hash, wake } from "./_asks.js";
 import { cancelAt } from "./_cancel.js";
 import { saveAnswerFiles, type Listed, type Saved } from "./_files.js";
@@ -153,9 +153,9 @@ async function theRest(ctx: any, link: Node, now: number, out: { at?: unknown },
 
 async function checkAnswer(ctx: any, t: Changed): Promise<void> {
   const skill = t.checking || t.skill;
-  const workflow = (await byName(ctx, SKILL, skill))?.properties.check;
+  const workflow = checkOf((await byName(ctx, SKILL, skill))?.properties);
   // No check here: the customer marks it OK on Stakwork's page.
-  if (typeof workflow !== "string" || !workflow) return;
+  if (!workflow) return;
   // One check an answer and skill: the task, its worker, when they handed it in.
   const name = `c${await hash(`${t.id}\n${t.worker ?? ""}\n${t.handed ?? ""}\n${skill}`)}`;
   const made = await create(ctx, CHECK, {
@@ -232,7 +232,7 @@ export async function startFor(
   files: (runId: string) => Promise<Saved[]> = (runId) => saveAnswerFiles(ctx, runId, t.id, t.attachments ?? []),
 ): Promise<{ workflow: string; runId: string } | undefined> {
   const workflow = startOf((await byName(ctx, SKILL, t.skill))?.properties);
-  if (!workflow) throw new Error(`no_start: no workflow here starts with an answer to ${t.skill}: name one in the app's tasks: block (start) or on the Stakwork link page`);
+  if (!workflow) throw new Error(`no_start: no workflow here starts with an answer to ${t.skill}: name one in its work page's tasks: block (start)`);
   const now = Date.now();
   const made = await create(ctx, START, { name: t.id, skill: t.skill, workflow, status: "starting", made_at: now });
   let start = await byName(ctx, START, t.id);
