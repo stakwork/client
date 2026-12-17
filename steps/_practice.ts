@@ -43,7 +43,7 @@ import { ANSWER_MAX_BYTES, answerProblem, type AnswerSchema } from "./_answer-sc
 import { hash, wake } from "./_asks.js";
 import { launchCheck, startFor } from "./_catch-up.js";
 import { resolveFiles, type Saved } from "./_files.js";
-import { ASK, CHECK, JOURNEY, PRACTICE, SKILL, byName, create, edit, find, json, remove, startOf, type Node } from "./_graph.js";
+import { ASK, CHECK, JOURNEY, PRACTICE, SKILL, byName, checkOf, create, edit, find, json, remove, startOf, type Node } from "./_graph.js";
 import { whyOf } from "./_link.js";
 
 /** The worker an answer that was a try is by: what its workflow is handed
@@ -538,8 +538,8 @@ export async function submit(ctx: any, cfg: { lease?: string; answer?: unknown; 
 
 /** A try just handed in: its check, else accepted. */
 async function handedIn(ctx: any, p: Node, kind: Kind): Promise<Record<string, unknown>> {
-  const workflow = (await byName(ctx, SKILL, kind.name))?.properties.check;
-  if (typeof workflow !== "string" || !workflow) {
+  const workflow = checkOf((await byName(ctx, SKILL, kind.name))?.properties);
+  if (!workflow) {
     await accept(ctx, p);
     return { ok: true };
   }

@@ -3,16 +3,19 @@ type_description: A Stakwork skill's workflows on this box
 attributes:
   # The skill's name, as Stakwork knows it.
   name: string
-  # The workflow that checks its answers here: given { skill, task, show,
-  # answer, attachments }, it says { ok, why? }.
-  check: "?string"
-  # For work workers start: the workflow an accepted answer starts here.
-  # Its first step is the human step of this skill. Named on the link page;
-  # it comes before the app's (declared_start).
-  start: "?string"
-  # The workflow the app that declared this work names (its tasks: block's
-  # `start`), kept when the app is published (steps/declare.ts).
+  # The workflows the work page that declares it names, in its tasks: block,
+  # kept when the page is published (steps/declare.ts):
+  # - declared_check, its `check`: the workflow that checks its answers here.
+  #   Given { skill, task, show, answer, attachments }, it says { ok, why? }.
+  # - declared_start, its `start`: for work workers start, the workflow an
+  #   accepted answer starts here. Its first step is the human step of this
+  #   skill.
+  declared_check: "?string"
   declared_start: "?string"
+  # The same two, named on the Stakwork page before the work page named
+  # them (it no longer does): used only when the page names none.
+  check: "?string"
+  start: "?string"
   # The app that declares this work here, and its entry in that app's
   # tasks: block as written, as JSON text: what a try of it on this box
   # is handed (steps/_practice.ts).

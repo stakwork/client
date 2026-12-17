@@ -17,7 +17,8 @@ boxes are its `customers-contract.md`.
   The page grants the worker steps under its `worker:`
   (`stakwork/client/next`, `submit`, …). For Stakwork's workers they run on
   Stakwork's box, which keeps a copy of the page; here they are a try (see
-  Practice, below). Each kind of work is kept here too, as the page wrote it.
+  Practice, below). Each kind of work is kept here too, as the page wrote it,
+  with the workflows it names (below); its `check` stays here alone.
   A box with no record for Stakwork's box at all (a journey's copy of this
   one) keeps the work here alone, and the publish goes on.
 - **`ask`** (strut's `human` step): hands the task to Stakwork (`hand-out`),
@@ -27,8 +28,8 @@ boxes are its `customers-contract.md`.
 - **`changed`**: Stakwork's box calls it as its account here (`stakwork`)
   whenever one of the customer's tasks changes. It reads Stakwork's
   `changed` and acts on each task:
-  - **an answer waiting for OK**: if the skill names a check workflow
-    here, the check runs (`stakwork/client/check`) and its verdict goes
+  - **an answer waiting for OK**: if its work page names a check, the
+    check runs (`stakwork/client/check`) and its verdict goes
     to Stakwork's `review`; without one, the customer marks it on the
     Stakwork page;
   - **accepted**: the answer's files are saved in the run that asked, and
@@ -95,9 +96,7 @@ boxes are its `customers-contract.md`.
     the page's small copy (at most 360 px), read through the link
     (`task-file { small }`), so fifty pages are never fifty full pictures.
   - **Spent**: what the work paid Stakwork's workers, by month.
-  - **Link**: whether the link works; and, under Workflows, for each skill
-    the workflow that checks its answers and, for work workers start, the
-    workflow an answer starts.
+  - **Link**: whether the link works.
 
 ## Jamie's guide
 
@@ -109,14 +108,17 @@ trying the page here, and its tests (journeys).
 
 ## A skill's workflows here
 
-- **A check** is given `{ skill, task, show, answer, attachments }` and
-  says `{ ok, why? }`. A step of it brings the answer's files into its run
-  with `stakwork/client/answer-files { first? | paths? }`, the same step
-  Stakwork's own judges have.
-- **The workflow an answer starts** begins with the `human` step of that
-  skill, and every other step comes after it. The work page names it
-  (`start:` in its `tasks:` block); one named on the page (Link, Workflows)
-  comes first.
+The work page names both in its `tasks:` block, and `declare` keeps them
+here. One named on the Stakwork page before work pages named them still
+runs while the page names none.
+
+- **A check** (`check:`) is given `{ skill, task, show, answer,
+  attachments }` and says `{ ok, why? }`. A step of it brings the answer's
+  files into its run with `stakwork/client/answer-files { first? | paths?
+  }`, the same step Stakwork's own judges have. Stakwork's box is never
+  told it. `check: null` takes it off.
+- **The workflow an answer starts** (`start:`) begins with the `human` step
+  of that skill, and every other step comes after it.
 
 ## The link
 

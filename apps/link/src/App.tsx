@@ -76,7 +76,7 @@ export default function App() {
           {task ? (
             <TaskDetail id={task} skills={skills} onBack={() => setTask(null)} />
           ) : (
-            <TaskList skills={skills.filter((s) => s.atStakwork)} open={setTask} skill={skill} setSkill={setSkill} state={state} setState={setState} />
+            <TaskList skills={skills} open={setTask} skill={skill} setSkill={setSkill} state={state} setState={setState} />
           )}
         </TabsContent>
         <TabsContent value="spent" className="pt-4">

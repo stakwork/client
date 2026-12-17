@@ -15,9 +15,7 @@ for this work.
 - **Stakwork** (`stakwork/client/link`), the admins' page for this work.
   Work: each kind of work, whether Stakwork has it on, and what it pays.
   Tasks: each one, its pages and answer, with Mark OK and Send back. Spent:
-  what the work cost, by month. Link: whether the link works, and for each
-  kind of work the workflow that checks its answers and the workflow an
-  answer starts.
+  what the work cost, by month. Link: whether the link works.
 
 Never build an app, a dashboard or a settings page of your own for any of
 this, and never one that shows workers or pay: workers show as a label
@@ -71,15 +69,17 @@ tasks:
     attachments: { types: [image/*], min: 1, max: 2000 }
     keep: true
     start: document-scan
+    check: document-check
 ```
 
 - `tasks:` says what each kind of work is: `title` and `intro` (a string,
   or one per language), `answer` (the answer's shape: `{ type: object,
   properties, required }`, its fields a worker fills in), `attachments`
   (`{ max, min, types }`), `keep` (over time), `start` (any time),
-  `tutorial` (how it is done, a few cards), `pick` (workers pick from a
-  list), `leaseSeconds` and `withinHours`. Never pay, who may take it, or
-  how it is checked: those are refused.
+  `check` (the workflow that checks each answer), `tutorial` (how it is
+  done, a few cards), `pick` (workers pick from a list), `leaseSeconds` and
+  `withinHours`. Never pay or who may take it: Stakwork's staff set those,
+  and a page that says them is refused.
 - Grant those eight worker steps, and never `withdraw`: workers take their
   pay out at Stakwork. Leave out the account corner (`account: { style:
   none }`).
@@ -106,15 +106,16 @@ the `human` step of that work, and nothing comes before it. Each accepted
 answer starts one run of it, as the workflow's owner, with that step
 answered at once. Set its owner (an admin of this box), or it cannot start.
 
-**The check** is a workflow the person names for the work on the Stakwork
-page (Link, Workflows). It is given `{ skill, task, show, answer,
-attachments }` and says `{ ok, why? }`. A step of it brings the answer's
+**The check** is a workflow the page names (`check:`), which checks each
+answer here before it is accepted and its worker paid. It is given
+`{ skill, task, show, answer, attachments }` and says `{ ok, why? }`. A step of it brings the answer's
 files into its run with `stakwork/client/answer-files { first? | paths? }`,
 so a model step reads them (`attachments: "{{ files.attachments }}"`). Not
 OK sends the answer back to its worker with `why`, theirs to fix and hand
 in again: write `why` as what to do ("Start with the title page"). With no
 check, the person marks each answer on the Stakwork page, or it is
-accepted as it is handed in, as Stakwork's staff set it.
+accepted as it is handed in, as Stakwork's staff set it. `check: null`
+takes a check off.
 
 ## A results app
 
@@ -204,7 +205,5 @@ words name it ("Stakwork").
 
 1. **Try it** on the work page here: scan a page, send it, see it arrive.
 2. **Run its tests**.
-3. **Name the check**, when there is one, on the Stakwork page (Link,
-   Workflows).
-4. **Ask Stakwork to switch it on.** Its staff set the pay and who does it;
+3. **Ask Stakwork to switch it on.** Its staff set the pay and who does it;
    then it is on in the Stakwork page's Work.

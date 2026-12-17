@@ -14,12 +14,13 @@ export interface KindSetup {
   declared_app?: string;
   declared_task?: string;
   declared_start?: string;
+  declared_check?: string;
   check?: string;
   start?: string;
 }
 
 /** The fields of a skill's node (graph/StakworkClientSkill.yaml) a copy takes. */
-export const KIND_FIELDS = ["declared_app", "declared_task", "declared_start", "check", "start"] as const;
+export const KIND_FIELDS = ["declared_app", "declared_task", "declared_start", "declared_check", "check", "start"] as const;
 
 /** Strut's own call, never a page's, a person's or a run's (as `declare`). */
 export function strutOnly(ctx: any, step: string): void {

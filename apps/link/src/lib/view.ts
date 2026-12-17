@@ -6,8 +6,6 @@
 /** The steps the page calls: this package's, which read Stakwork's box through the link. */
 export const STEP = {
   status: "stakwork/client/status",
-  workflows: "stakwork/client/workflows",
-  save: "stakwork/client/save-skill",
   tasks: "stakwork/client/tasks",
   task: "stakwork/client/task",
   file: "stakwork/client/task-file",
@@ -46,19 +44,11 @@ export interface Status {
 export interface Skill {
   name: string;
   title?: string;
-  atStakwork: boolean;
   on: boolean;
   workersStart: boolean;
   paySats?: number;
   payPer?: "file";
   tasks?: { open: number; working: number; checking: number };
-  check: string | null;
-  start: string | null;
-  declaredStart: string | null;
-}
-export interface Workflow {
-  name: string;
-  description?: string;
 }
 /** A file a worker sent or saved, as Stakwork's box lists it. */
 export interface SentFile {
