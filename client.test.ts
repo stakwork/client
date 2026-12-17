@@ -593,6 +593,24 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     }
   });
 
+  it("Jo switches Acme's work off and on and sets what it pays, on the page; Stakwork keeps it, and who may take it stays Stakwork's", async () => {
+    type K = { name: string; enabled: boolean; open: boolean; paySats: number };
+    const atStakwork = async () => (await staff("skills", {})).skills.find((k: K) => k.name === "pet-match") as K;
+    const was = await atStakwork();
+    const set = await jo("set-work", { name: "pet-match", enabled: false, paySats: 9 });
+    assert.deepEqual([set.enabled, set.paySats], [false, 9]);
+    const work = (await jo("status", {})).skills.find((s: { name: string }) => s.name === "pet-match");
+    assert.deepEqual([work.on, work.paySats], [false, 9]);
+    const there = await atStakwork();
+    assert.deepEqual([there.enabled, there.paySats, there.open], [false, 9, was.open]);
+    // The house's work is not Acme's to set; a member of Acme's box who is not its admin sets nothing.
+    await assert.rejects(jo("set-work", { name: "house-skill", enabled: true }), /not_yours/);
+    await assert.rejects(step(boxes.A, `${CLIENT}/set-work`, { name: "pet-match", enabled: true }, "kim", { name: `${CLIENT}/link` }), /admin_only/);
+    // Back on, at what it paid before.
+    await jo("set-work", { name: "pet-match", enabled: was.enabled, paySats: was.paySats });
+    assert.deepEqual([(await atStakwork()).enabled, (await atStakwork()).paySats], [was.enabled, was.paySats]);
+  });
+
   it("the page shows each work page as Stakwork's box serves it: the copy its workers get, their calls and failures by step there, and its warnings", async () => {
     const { A, S } = boxes;
     const { keySignIn, publicAppToken, stepCall } = await from("test-util/public-door.ts");

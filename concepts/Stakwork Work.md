@@ -5,22 +5,24 @@ parent: Workflow Builder
 Work by people: a step that PEOPLE do, such as photographing a shelf,
 scanning a document page by page, or answering a question about a photo.
 On this box that work goes to STAKWORK's workers. Stakwork keeps the
-workers, who takes which task, their pay and support. This box says what
-the work is, checks the answers and does something with them. The
+workers, who takes which task, paying them and support. This box says what
+the work is, whether it is on and what it pays, checks the answers and does
+something with them. The
 `stakwork/client` package is the link. strut's own `task/*` steps are not
 for this work.
 
 ## What is built in
 
 - **Stakwork** (`stakwork/client/link`), the admins' page for this work.
-  Work: each kind of work, whether Stakwork has it on, and what it pays.
+  Work: each kind of work, with a switch to turn it on or off and what it
+  pays, both set there.
   Tasks: each one, its pages and answer, with Mark OK and Send back, and
   this box's own tries, marked Practice. Spent: what the work cost, by
   month. Link: whether the link works.
 
 Never build an app, a dashboard or a settings page of your own for any of
-this, and never one that shows workers or pay: workers show as a label
-("Worker 7f3a2c"), never by name, and pay is Stakwork's. The person
+this, and never one that shows workers or their pay: workers show as a
+label ("Worker 7f3a2c"), never by name, and Stakwork pays them. The person
 reviews the work and looks at each answer on the Stakwork page.
 
 ## What the person decides
@@ -42,7 +44,9 @@ settles all of them. Leave out what their request already said.
   Stakwork page; build them an app of their own only when they ask for
   one (see "A results app").
 
-Never ask about pay or who may take the work: Stakwork's staff set both.
+Never ask who may take the work: Stakwork's staff decide that. Switching
+it on and what it pays are the person's, on the Stakwork page, once it is
+built (below).
 Talk in their words: the work by what it is ("the scan"), never "lease",
 "msat" or "skill".
 
@@ -82,8 +86,8 @@ tasks:
   (`{ max, min, types }`), `keep` (over time), `start` (any time),
   `check` (the workflow that checks each answer), `tutorial` (how it is
   done, a few cards), `pick` (workers pick from a list), `leaseSeconds` and
-  `withinHours`. Never pay or who may take it: Stakwork's staff set those,
-  and a page that says them is refused.
+  `withinHours`. Never whether it is on, what it pays or who may take it:
+  a page that says them is refused.
 - Grant those eight worker steps, and never `withdraw`: workers take their
   pay out at Stakwork. Leave out the account corner (`account: { style:
   none }`).
@@ -93,8 +97,8 @@ tasks:
   otherwise `useTask(type)` and `submit`. A file of the task or the answer:
   `useTaskFileUrl`.
 - **Publishing it declares its work to Stakwork.** New work arrives there
-  switched off and unpaid until Stakwork's staff switch it on and set its
-  pay. A refusal, or a link that is down, is the publish's error: read it,
+  switched off and unpaid, until the person switches it on and sets its
+  pay on the Stakwork page. A refusal, or a link that is down, is the publish's error: read it,
   fix the page and publish again.
 
 ## The workflows
@@ -211,5 +215,6 @@ words name it ("Stakwork").
 1. **Try it** on the work page here: scan a page, send it, and see it
    arrive in the Stakwork page's Tasks, marked Practice.
 2. **Run its tests**.
-3. **Ask Stakwork to switch it on.** Its staff set the pay and who does it;
-   then it is on in the Stakwork page's Work.
+3. **Switch it on and set what it pays**, on the Stakwork page's Work.
+4. **Ask Stakwork who will do it.** Its staff choose who may take the
+   work; until then, it waits for a worker.

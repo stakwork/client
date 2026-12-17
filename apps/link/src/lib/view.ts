@@ -6,6 +6,7 @@
 /** The steps the page calls: this package's, which read Stakwork's box through the link. */
 export const STEP = {
   status: "stakwork/client/status",
+  setWork: "stakwork/client/set-work",
   tasks: "stakwork/client/tasks",
   task: "stakwork/client/task",
   file: "stakwork/client/task-file",
