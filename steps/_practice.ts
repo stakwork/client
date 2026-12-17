@@ -17,7 +17,7 @@
  *   are tried by asking for them by name, as on Stakwork's box. Work this
  *   box's workflows ask for has nothing to try here.
  * - Handed in, the answer is held to the declared shape and file rule. Then
- *   the kind's check here (named on the Stakwork page) runs on it, as on a
+ *   the kind's check here (named by its page) runs on it, as on a
  *   worker's answer (stakwork/client/check), and what it says stays here:
  *   OK accepts it, not OK sends it back with why. With no check it is
  *   accepted as it is handed in.
@@ -36,6 +36,7 @@
  *
  * A try is one node (StakworkClientPractice). Its id is the page's lease,
  * and its files are kept under it in the run files (`tasks/<id>/<name>`).
+ * The Stakwork page lists tries beside Stakwork's tasks, marked Practice.
  */
 import * as strut from "strut";
 import { fileResult } from "strut";
@@ -716,4 +717,67 @@ export async function me(ctx: any): Promise<Record<string, unknown>> {
     ...(holding ? { holding: { type: holding.properties.skill, expires: Number(holding.properties.expires_at), lease: holding.name } } : {}),
     balance,
   };
+}
+
+// ── on the Stakwork page: tries beside Stakwork's tasks ─────────────────
+
+/** A try's status as the Stakwork page shows a task's state. */
+const STATE_OF: Record<string, string> = { waiting: "open", open: "working", checking: "checking", returned: "returned", accepted: "accepted" };
+
+/** A try as the Stakwork page shows a task (stakwork/client/tasks, task):
+ *  marked `practice`, done by `Practice`, its answer and files one turn. A
+ *  try waits for nobody's OK: its check, or none, decides it. */
+export function asTask(p: Node): Record<string, unknown> {
+  const q = p.properties;
+  const state = STATE_OF[String(q.status)] ?? "working";
+  const answer = json(q.answer);
+  const attachments = shown(filesOf(p));
+  const show = json(q.show);
+  const done = state === "accepted";
+  return {
+    id: p.name,
+    skill: q.skill,
+    state,
+    practice: true,
+    ...(show != null ? { show } : {}),
+    created: Number(q.made_at),
+    ...(done && q.settled_at != null ? { settledAt: Number(q.settled_at) } : {}),
+    ...(done ? { answer, attachments } : {}),
+    by: PRACTICE_BY,
+    // Accepted, and its workflow did not start: why.
+    ...(done && q.why ? { why: String(q.why) } : {}),
+    leases: [
+      {
+        id: p.name,
+        worker: PRACTICE_BY,
+        status: String(q.status),
+        taken: Number(q.made_at),
+        ...(q.handed_at != null ? { handed: Number(q.handed_at) } : {}),
+        ...(answer !== undefined ? { answer } : {}),
+        ...(attachments.length ? { attachments } : {}),
+        ...(!done && q.why ? { why: String(q.why) } : {}),
+      },
+    ],
+    ...(q.workflow && q.run_id ? { run: { workflow: String(q.workflow), runId: String(q.run_id) } } : {}),
+  };
+}
+
+/** This box's tries, newest first, as the Stakwork page lists tasks: of
+ *  one kind of work or all, older than `before`. */
+export async function triesAsTasks(ctx: any, cfg: { skill?: string; before?: number; limit: number }): Promise<Array<Record<string, unknown>>> {
+  const tries = await find(ctx, PRACTICE, cfg.skill ? { skill: cfg.skill } : {}, { orderBy: "made_at", desc: true, limit: 500 });
+  return tries
+    .filter((p) => cfg.before === undefined || Number(p.properties.made_at) < cfg.before)
+    .slice(0, cfg.limit)
+    .map(asTask);
+}
+
+/** A try by its id, if it is one. */
+export const tryOf = (ctx: any, id: string): Promise<Node | undefined> => byName(ctx, PRACTICE, id);
+
+/** One file of a try's answer, for the Stakwork page (`task-file`). */
+export async function tryFile(ctx: any, p: Node, path: string): Promise<unknown> {
+  const at = filesOf(p).find((f) => f.path === path)?.path;
+  if (!at) throw new Error(`no_file: ${JSON.stringify(path)} is not a file of this try`);
+  return fileResult(path, await artifactsOf(ctx).read(p.name, at));
 }

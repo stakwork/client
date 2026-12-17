@@ -95,6 +95,9 @@ boxes are its `customers-contract.md`.
     this box's OK has Mark OK, and Send back with a reason. A thumbnail is
     the page's small copy (at most 360 px), read through the link
     (`task-file { small }`), so fifty pages are never fifty full pictures.
+    This box's own tries are among them, marked Practice and read here
+    (`StakworkClientPractice`): they never reach Stakwork, and their check,
+    or none, decides them.
   - **Spent**: what the work paid Stakwork's workers, by month.
   - **Link**: whether the link works.
 
@@ -103,8 +106,8 @@ boxes are its `customers-contract.md`.
 `concepts/Stakwork Work.md`, a Concept page under Workflow Builder, so the
 Jamie on every customer's box knows how to build work for Stakwork's
 workers: what the person decides, the work page and its `tasks:` block, the
-workflow an answer starts, the check, a results app over graph nodes,
-trying the page here, and its tests (journeys).
+workflow an answer starts, the check, a results app over graph nodes when
+the person asks for one, trying the page here, and its tests (journeys).
 
 ## A skill's workflows here
 

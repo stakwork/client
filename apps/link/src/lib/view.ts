@@ -95,6 +95,8 @@ export interface Task {
   attachments?: SentFile[];
   leases: Lease[];
   run?: { workflow: string; runId: string };
+  /** A try of a work page here by one of this box's admins: it never reached Stakwork, and its worker is Practice. */
+  practice?: boolean;
 }
 export interface Check {
   status: string;

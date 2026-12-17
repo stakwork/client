@@ -804,6 +804,18 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     const checks = await nodes(A, CLIENT, "StakworkClientCheck", { task: got.lease });
     assert.deepEqual(checks.map((c) => c.properties.status).sort(), ["ok", "rejected"]);
     assert.deepEqual((await staff("tasks", { skill: "try-pages" })).tasks, []);
+    // On the Stakwork page, among Acme's tasks: the try, by Practice, with its answer and pages, what its checks said, and its run.
+    const listed = (await jo("tasks", {})).tasks.find((t: { id: string }) => t.id === got.lease);
+    assert.deepEqual([listed?.practice, listed?.state, listed?.by, listed?.skill], [true, "accepted", "Practice", "try-pages"]);
+    assert.ok((await jo("tasks", { skill: "try-pages" })).tasks.some((t: { id: string }) => t.id === got.lease));
+    assert.ok(!(await jo("tasks", { skill: "pet-match" })).tasks.some((t: { id: string }) => t.id === got.lease));
+    const opened = await jo("task", { id: got.lease });
+    assert.deepEqual(opened.task.answer, { title: "On Lost Maps" });
+    assert.deepEqual(opened.task.attachments.map((f: { name: string }) => f.name), ["p0.txt", "p1.txt"]);
+    assert.deepEqual(opened.checks.map((c: { status: string }) => c.status), ["rejected", "ok"]);
+    assert.deepEqual(opened.run, { workflow: "try-flow", runId: ok.reply.show.runId });
+    const page0 = await jo("task-file", { task: got.lease, path: opened.task.attachments[0].path, small: true });
+    assert.equal(page0.text, "Title: On Lost Maps");
 
     // A new try, let go: gone, with nothing handed in.
     const other = await page("next", { type: "try-pages" });
