@@ -11,7 +11,8 @@ boxes are its `customers-contract.md`.
 - **`declare`**: an app here that says `worker: stakwork/client` is a work
   page for Stakwork's workers. When it is published, its `tasks:` block
   goes to Stakwork (`declare-work`), where new work is the customer's,
-  switched off until Stakwork's staff switch it on and set its pay. A
+  switched off until Stakwork's staff switch it on and set its pay, and
+  Stakwork's box lists the page, so it serves its workers a copy. A
   refusal there, or a link that is down, fails the publish, saying why.
   The page grants the worker steps under its `worker:`
   (`stakwork/client/next`, `submit`, …). For Stakwork's workers they run on
