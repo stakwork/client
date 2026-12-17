@@ -445,8 +445,8 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     }
   });
 
-  it("a work page of Acme's declares its work as it is published: Acme's on Stakwork's box, switched off; a refusal there fails the publish", async () => {
-    const { A } = boxes;
+  it("a work page of Acme's declares its work as it is published: Acme's on Stakwork's box, switched off, and its page in Stakwork's public view; a refusal there fails the publish", async () => {
+    const { A, S } = boxes;
     const published = await publishApp(
       A,
       "acme-scanner",
@@ -461,6 +461,9 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
       [made.title, made.enabled, made.open, made.paySats, made.owner, made.workersStart, made.app],
       ["Scan the pages", false, false, 0, "acme", true, { name: "acme-scanner", title: "Acme scanner", peer: "acme" }],
     );
+    // Stakwork's box will serve its workers the page: its public view names it, by Acme's id, with nobody editing it there.
+    const view = (await (await S.strut.app.request("http://stakwork.test/public-view", { headers: admin })).json()) as { surface: { apps: Array<{ name: string; peer?: string }> } };
+    assert.deepEqual(view.surface.apps.filter((a) => a.peer), [{ name: "acme/acme-scanner", peer: "acme" }]);
     // Acme's page lists it, off, with the workflow the app names, and nothing named on the page.
     const listed = (await jo("status", {})).skills.find((s: { name: string }) => s.name === "scan-pages");
     assert.deepEqual([listed.atStakwork, listed.on, listed.workersStart, listed.start, listed.declaredStart], [true, false, true, null, "pages-flow"]);
@@ -588,8 +591,10 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     assert.deepEqual([before.copy, before.usage], [undefined, undefined]);
     assert.match(before.here?.version ?? "", /^v\d+$/);
 
-    // Stakwork serves it: its public view names Acme's page, and a worker opening it makes the copy.
-    const view = await onS("/public-view", { method: "PUT", headers: admin, body: JSON.stringify({ apps: [{ name: "acme/acme-scanner", peer: "acme" }], visitors: { signIn: ["key"] } }) });
+    // Stakwork serves it: its public view names Acme's page since Acme published it, and a worker opening it makes the copy.
+    const { surface } = (await (await onS("/public-view", { headers: admin })).json()) as { surface: Record<string, unknown> & { apps: Array<{ name: string; peer?: string }> } };
+    assert.ok(surface.apps.some((a) => a.name === "acme/acme-scanner" && a.peer === "acme"), JSON.stringify(surface.apps));
+    const view = await onS("/public-view", { method: "PUT", headers: admin, body: JSON.stringify({ ...surface, visitors: { signIn: ["key"] } }) });
     assert.equal(view.status, 200, await view.clone().text());
     const identity = await publicAppToken(onS, "acme/acme-scanner");
     const cal = await keySignIn(onS);
@@ -616,7 +621,7 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     await assert.rejects(step(A, `${CLIENT}/work-pages`, {}, "kim", { name: `${CLIENT}/link` }), /admin_only/);
   });
 
-  it("a work page Stakwork's box could not copy: the page says which version, when, and why, in Acme's words, until a copy works", async (t) => {
+  it("a work page Stakwork's box could not copy: the page says which version, when, and why, in Acme's words, until a copy works", async () => {
     const { copyFailedText } = (await import(pathToFileURL(join(HERE, "apps/link/src/lib/view.ts")).href)) as { copyFailedText: (why: string) => string };
     // Stakwork's reasons, as Acme reads them.
     assert.equal(copyFailedText('journeys/scan-a-document.yaml: no app "documents" on this server'), "its test names an app Stakwork doesn't have (documents)");
@@ -625,8 +630,6 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     assert.equal(copyFailedText("src/App.tsx:3: something else; and more"), "src/App.tsx:3: something else");
 
     const { A, S } = boxes;
-    // Strut keeps a copy's last failure for the package that answers human (stakwork/strut#1351).
-    if (!("peerPageReads" in S.strut.services)) return t.skip("this strut keeps no copy's failure (stakwork/strut#1351)");
     type Page = { app: string; copy?: { version: string }; here?: { version: string }; copyFailed?: { version?: string; at: number; why: string } };
     const scanner = async (): Promise<Page> => (await jo("work-pages", {})).pages.find((p: Page) => p.app === "acme-scanner");
     /** A worker opens Acme's page on Stakwork's box, `ahead` ms from now: past the minute Stakwork's box waits before asking Acme's again. */
