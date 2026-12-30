@@ -7,6 +7,9 @@
 export const STEP = {
   status: "stakwork/client/status",
   setWork: "stakwork/client/set-work",
+  tests: "stakwork/client/tests",
+  test: "stakwork/client/test",
+  saveTest: "stakwork/client/save-test",
   tasks: "stakwork/client/tasks",
   task: "stakwork/client/task",
   file: "stakwork/client/task-file",
@@ -42,6 +45,56 @@ export interface Status {
   link: { ok: boolean; error?: string; checkedAt?: number; okAt?: number; lastError?: string };
   skills: Skill[];
 }
+export interface TestRules {
+  rate: number;
+  newRate: number;
+  newTasks: number;
+  practice: number;
+  qualify: number;
+  window: number;
+  minGraded: number;
+  threshold: number;
+}
+export const TEST_DEFAULTS: Readonly<TestRules> = Object.freeze({
+  rate: 0.05,
+  newRate: 0.25,
+  newTasks: 50,
+  practice: 0,
+  qualify: 10,
+  window: 20,
+  minGraded: 10,
+  threshold: 0.8,
+});
+export interface TestItem {
+  id: string;
+  skill: string;
+  practice: boolean;
+  show: unknown;
+  files: string[];
+  expected: unknown;
+  explain?: string;
+  made: number;
+  answered: number;
+  right: number;
+}
+export interface TestTurn {
+  id: string;
+  worker: string;
+  taken: number;
+  status: string;
+  ended?: number;
+  answer?: unknown;
+  passed?: boolean;
+  why?: string;
+}
+export interface TestListResponse {
+  tests: TestItem[];
+  warnings?: string[];
+}
+export interface TestDetailResponse {
+  test: TestItem;
+  turns: TestTurn[];
+}
 export interface Skill {
   name: string;
   title?: string;
@@ -49,6 +102,10 @@ export interface Skill {
   workersStart: boolean;
   paySats?: number;
   payPer?: "file";
+  keep?: boolean;
+  answer?: Record<string, unknown>;
+  tests?: TestRules;
+  warnings?: string[];
   tasks?: { open: number; working: number; checking: number };
 }
 /** A file a worker sent or saved, as Stakwork's box lists it. */
@@ -272,4 +329,26 @@ export function answerOf(t: Pick<Task, "answer" | "leases" | "state">): unknown 
 /** Who did a task: the worker whose answer it is, by label. */
 export function workerOf(t: Pick<Task, "by" | "leases">): string | undefined {
   return t.by ?? t.leases.at(-1)?.worker;
+}
+
+/** Test accuracy in words: `4/5 (80%)`, or empty when never answered. */
+export function rightText(t: Pick<TestItem, "answered" | "right">): string {
+  if (!t.answered) return "";
+  const pct = Math.round((t.right / t.answered) * 100);
+  return `${t.right}/${t.answered} (${pct}%)`;
+}
+
+/** Compact one-line preview of a JSON value. */
+export function jsonLine(v: unknown, max = 64): string {
+  const s = JSON.stringify(v) ?? "";
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+/** Parse JSON with a plain error message on failure. */
+export function parseJson(text: string, label: string): { ok: true; value: unknown } | { ok: false; error: string } {
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch (err) {
+    return { ok: false, error: `${label}: ${err instanceof Error ? err.message : "invalid JSON"}` };
+  }
 }

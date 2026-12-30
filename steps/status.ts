@@ -37,6 +37,10 @@ export default defineStep({
         // What it pays a worker, in sats: for each page (`payPer: file`) or each answer. Stakwork's to set.
         paySats: Number(s.paySats ?? 0),
         ...(s.payPer === "file" ? { payPer: "file" } : {}),
+        ...(s.keep === true ? { keep: true } : {}),
+        ...(s.answer ? { answer: s.answer } : {}),
+        ...(s.tests ? { tests: s.tests } : {}),
+        ...(Array.isArray(s.warnings) && s.warnings.length ? { warnings: s.warnings } : {}),
         // How many of its tasks wait for a worker, are in a worker's hands, and wait for this box's OK.
         ...(s.tasks ? { tasks: s.tasks } : {}),
       }))

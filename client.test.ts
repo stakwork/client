@@ -1074,4 +1074,39 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     await assert.rejects(page("app/verify", { apps: ["acme-tested"] }), /app\/verify/);
     await assert.rejects(step(A, `${CLIENT}/run-tests`, { app: "acme-tested" }, "kim", { name: `${CLIENT}/link` }), /admin_only/);
   });
+
+  it("customer manages test questions, accuracy rules, and sees low-supply warnings through stakwork/client", async () => {
+    const { A } = boxes;
+    const page = (type: string, config: Record<string, unknown> = {}) => asPage(A, `${CLIENT}/link`, "jo", type, config);
+    // Configure test rules on pet-match via stakwork/client/set-work.
+    const set = await page(`${CLIENT}/set-work`, {
+      name: "pet-match",
+      tests: { practice: 0, qualify: 1, rate: 0.2, newRate: 0.5, newTasks: 10, threshold: 0.8, window: 10, minGraded: 1 },
+    });
+    assert.equal(set.tests.qualify, 1);
+    assert.ok(set.warnings?.length, JSON.stringify(set));
+
+    // Status exposes the skill's test rules and warnings.
+    const st = await page(`${CLIENT}/status`, {});
+    const pet = st.skills.find((s: { name: string }) => s.name === "pet-match");
+    assert.equal(pet.tests.qualify, 1);
+    assert.ok(pet.warnings?.length, JSON.stringify(pet));
+
+    // Add a check test question via stakwork/client/save-test and read it back via tests and test.
+    const created = await page(`${CLIENT}/save-test`, { skill: "pet-match", show: { ask: "Same pet?" }, expected: { same: true } });
+    assert.ok(created.id);
+    const listed = await page(`${CLIENT}/tests`, { skill: "pet-match" });
+    assert.equal(listed.tests.length, 1);
+    assert.deepEqual([listed.tests[0].id, listed.tests[0].answered, listed.tests[0].right], [created.id, 0, 0]);
+    const detail = await page(`${CLIENT}/test`, { id: created.id });
+    assert.equal(detail.test.id, created.id);
+    assert.deepEqual(detail.turns, []);
+
+    // Non-admin on Acme's box is refused.
+    await assert.rejects(step(A, `${CLIENT}/tests`, { skill: "pet-match" }, "kim", { name: `${CLIENT}/link` }), /admin_only/);
+
+    // Clean up rules so later checks stay unaffected.
+    const cleared = await page(`${CLIENT}/set-work`, { name: "pet-match", tests: null });
+    assert.equal(cleared.tests, undefined);
+  });
 });

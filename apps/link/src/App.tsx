@@ -15,11 +15,12 @@ import { STEP, type State, type Status } from "./lib/view";
 import { Count, ErrorLine, Loading } from "./components/bits";
 import { Work } from "./components/Work";
 import { WorkPages } from "./components/WorkPages";
+import { Tests } from "./components/Tests";
 import { TaskDetail, TaskList } from "./components/Tasks";
 import { Spent } from "./components/Spent";
 import { Link } from "./components/Link";
 
-type Tab = "work" | "tasks" | "spent" | "link";
+type Tab = "work" | "tasks" | "tests" | "spent" | "link";
 
 export default function App() {
   const client = useStrutClient();
@@ -33,12 +34,13 @@ export default function App() {
   useEffect(() => {
     if (!input) return;
     const to = input["tab"];
-    if (to === "work" || to === "tasks" || to === "spent" || to === "link") setTab(to);
+    if (to === "work" || to === "tasks" || to === "tests" || to === "spent" || to === "link") setTab(to);
     if (input["task"]) (setTab("tasks"), setTask(input["task"]));
     if (input["skill"]) setSkill(input["skill"]);
   }, [input]);
   const skills = status.data?.skills ?? [];
   const toCheck = skills.reduce((n, s) => n + (s.tasks?.checking ?? 0), 0);
+  const testWarnings = skills.reduce((n, s) => n + (s.warnings?.length ?? 0), 0);
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
       <header className="flex flex-wrap items-center gap-3">
@@ -51,6 +53,9 @@ export default function App() {
           <TabsTrigger value="work">Work</TabsTrigger>
           <TabsTrigger value="tasks" className="gap-1.5">
             Tasks {toCheck > 0 && <Count n={toCheck} warn label={`${toCheck} to check`} />}
+          </TabsTrigger>
+          <TabsTrigger value="tests" className="gap-1.5">
+            Tests {testWarnings > 0 && <Count n={testWarnings} warn label={`${testWarnings} test warnings`} />}
           </TabsTrigger>
           <TabsTrigger value="spent">Spent</TabsTrigger>
           <TabsTrigger value="link">Link</TabsTrigger>
@@ -65,6 +70,10 @@ export default function App() {
                   setState("");
                   setTab("tasks");
                 }}
+                openTests={(name) => {
+                  setSkill(name);
+                  setTab("tests");
+                }}
               />
               <WorkPages skills={skills} />
             </div>
@@ -78,6 +87,9 @@ export default function App() {
           ) : (
             <TaskList skills={skills} open={setTask} skill={skill} setSkill={setSkill} state={state} setState={setState} />
           )}
+        </TabsContent>
+        <TabsContent value="tests" className="pt-4">
+          {status.data ? <Tests skills={skills} skill={skill} setSkill={setSkill} /> : <Loading />}
         </TabsContent>
         <TabsContent value="spent" className="pt-4">
           <Spent skills={skills} />
