@@ -42,6 +42,11 @@ export interface Status {
   link: { ok: boolean; error?: string; checkedAt?: number; okAt?: number; lastError?: string };
   skills: Skill[];
 }
+export interface CopiesRule {
+  max: number;
+  agree: number;
+  maxAttempts?: number;
+}
 export interface Skill {
   name: string;
   title?: string;
@@ -49,6 +54,7 @@ export interface Skill {
   workersStart: boolean;
   paySats?: number;
   payPer?: "file";
+  copies?: CopiesRule;
   tasks?: { open: number; working: number; checking: number };
 }
 /** A file a worker sent or saved, as Stakwork's box lists it. */
@@ -232,6 +238,13 @@ export function fmtSats(msat: number): string {
 export function payText(s: Pick<Skill, "paySats" | "payPer">): string {
   if (!s.paySats) return "Unpaid";
   return `${s.paySats.toLocaleString("en-US")} sat${s.paySats === 1 ? "" : "s"} ${s.payPer === "file" ? "a page" : "an answer"}`;
+}
+
+/** A skill's voting/consensus rule, in words. */
+export function copiesText(s: Pick<Skill, "copies">): string {
+  if (!s.copies) return "1 worker";
+  const base = `${s.copies.agree} of ${s.copies.max} agree`;
+  return s.copies.maxAttempts ? `${base} (max ${s.copies.maxAttempts} attempts)` : base;
 }
 
 /** A month (`YYYY-MM`) in words: `Dec 2026`. */

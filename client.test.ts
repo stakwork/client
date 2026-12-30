@@ -611,6 +611,35 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     assert.deepEqual([(await atStakwork()).enabled, (await atStakwork()).paySats], [was.enabled, was.paySats]);
   });
 
+  it("Jo configures voting/consensus (copies) on Acme's work through the client; Stakwork validates and persists it, and authorization holds", async () => {
+    type K = { name: string; paySats: number; copies?: { max: number; agree: number; maxAttempts?: number } };
+    const atStakwork = async () => (await staff("skills", {})).skills.find((k: K) => k.name === "pet-match") as K;
+    const inStatus = async () => (await jo("status", {})).skills.find((s: K) => s.name === "pet-match") as K;
+
+    const set = await jo("set-work", { name: "pet-match", copies: { max: 5, agree: 3, maxAttempts: 8 } });
+    assert.deepEqual(set.copies, { max: 5, agree: 3, maxAttempts: 8 });
+    assert.deepEqual((await inStatus()).copies, { max: 5, agree: 3, maxAttempts: 8 });
+    assert.deepEqual((await atStakwork()).copies, { max: 5, agree: 3, maxAttempts: 8 });
+
+    // Omitting copies preserves it when changing pay.
+    const wasPay = (await atStakwork()).paySats;
+    await jo("set-work", { name: "pet-match", paySats: wasPay + 1 });
+    assert.deepEqual((await inStatus()).copies, { max: 5, agree: 3, maxAttempts: 8 });
+    await jo("set-work", { name: "pet-match", paySats: wasPay });
+
+    // Validation & authorization.
+    await assert.rejects(jo("set-work", { name: "pet-match", copies: { max: 3, agree: 4 } }), /bad_request/);
+    await assert.rejects(jo("set-work", { name: "pet-match", copies: { max: 3, agree: 2, maxAttempts: 2 } }), /bad_request/);
+    await assert.rejects(jo("set-work", { name: "house-skill", copies: { max: 3, agree: 2 } }), /not_yours/);
+    await assert.rejects(step(boxes.A, `${CLIENT}/set-work`, { name: "pet-match", copies: { max: 3, agree: 2 } }, "kim", { name: `${CLIENT}/link` }), /admin_only/);
+
+    // Clear back to single-worker mode.
+    const cleared = await jo("set-work", { name: "pet-match", copies: null });
+    assert.equal(cleared.copies, undefined);
+    assert.equal((await inStatus()).copies, undefined);
+    assert.equal((await atStakwork()).copies, undefined);
+  });
+
   it("the page shows each work page as Stakwork's box serves it: the copy its workers get, their calls and failures by step there, and its warnings", async () => {
     const { A, S } = boxes;
     const { keySignIn, publicAppToken, stepCall } = await from("test-util/public-door.ts");

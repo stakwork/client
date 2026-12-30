@@ -37,6 +37,8 @@ export default defineStep({
         // What it pays a worker, in sats: for each page (`payPer: file`) or each answer. Stakwork's to set.
         paySats: Number(s.paySats ?? 0),
         ...(s.payPer === "file" ? { payPer: "file" } : {}),
+        // Voting/consensus rule (`copies`): how many workers vote, how many must agree, optional max attempts.
+        ...(s.copies ? { copies: s.copies } : {}),
         // How many of its tasks wait for a worker, are in a worker's hands, and wait for this box's OK.
         ...(s.tasks ? { tasks: s.tasks } : {}),
       }))
