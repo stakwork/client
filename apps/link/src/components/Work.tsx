@@ -14,16 +14,19 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 import { STEP, payText, type Skill } from "../lib/view";
 import { Empty, ErrorLine, Note, Stat } from "./bits";
+import { SupplyWarnings } from "./Tests";
 
-export function Work(props: { skills: Skill[]; open: (skill: string) => void }) {
+export function Work(props: { skills: Skill[]; open: (skill: string) => void; openTests?: (skill: string) => void }) {
   const work = props.skills;
   const sum = (k: "open" | "working" | "checking") => work.reduce((n, s) => n + (s.tasks?.[k] ?? 0), 0);
+  const warnings = work.flatMap((s) => (s.warnings ?? []).map((text) => ({ skill: s.name, text })));
   return (
     <section className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
         <h2 className="text-base font-semibold">Work</h2>
         <Note>What Stakwork's workers do for you.</Note>
       </div>
+      <SupplyWarnings items={warnings} onOpenSkill={props.openTests} />
       <div className="grid grid-cols-3 gap-4 rounded-lg border p-4">
         <Stat value={sum("checking")} label="To check" note="Answers waiting for your OK" />
         <Stat value={sum("working")} label="In progress" note="With a worker" />

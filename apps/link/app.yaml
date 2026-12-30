@@ -42,6 +42,9 @@ grants:
     - stakwork/client/test-run
     - stakwork/client/status
     - stakwork/client/set-work
+    - stakwork/client/tests
+    - stakwork/client/test
+    - stakwork/client/save-test
     - stakwork/client/tasks
     - stakwork/client/task
     - stakwork/client/task-file
