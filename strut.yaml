@@ -6,6 +6,10 @@ description: A customer's own box asks Stakwork's workers. Its human steps are h
 # here, and the link's state.
 private:
   domains: [stakwork_client]
+# Admin steps on the Link page mint app-scoped peer tokens and manage the
+# `stakwork` peer link (`connect-link`, `rotate-link`, `unlink`).
+requires:
+  peers: true
 # It answers strut's `human` step here: steps/ask.ts, steps/settled.ts,
 # steps/cancel.ts. A box has one package that does. An app here that says
 # `worker: stakwork/client` declares its work to Stakwork when it is

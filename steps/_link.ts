@@ -25,8 +25,14 @@
 export const PEER = "stakwork";
 /** Stakwork's account on this box: the one that tells it of a change. */
 export const ACCOUNT = "stakwork";
+/** This package's link page: the only app Stakwork's token can open here. */
+export const CLIENT_APP = "stakwork/client/link";
 /** The page on Stakwork's box whose steps answer a customer. */
 export const STAKWORK_APP = "stakwork/stakwork/customer";
+/** Prefix for one-time pairing codes issued by Stakwork. */
+export const LINK_CODE_PREFIX = "stakwork-link:";
+/** Lifetime in days for minted app-scoped peer tokens. */
+export const LINK_TOKEN_DAYS = 365;
 /** Stakwork's steps, by their full types. */
 export const STAKWORK = {
   declareWork: "stakwork/stakwork/declare-work",
@@ -41,6 +47,8 @@ export const STAKWORK = {
   task: "stakwork/stakwork/task",
   spent: "stakwork/stakwork/spent",
   workPages: "stakwork/stakwork/work-pages",
+  completeLink: "stakwork/stakwork/complete-link",
+  rotateLink: "stakwork/stakwork/rotate-link",
 } as const;
 
 /** strut's tool for a page's step: `step_run` (strut's src/apps/tools.ts). */
@@ -128,3 +136,52 @@ export const fetchStakwork = (ctx: any, path: string): Promise<Response> => peer
 
 /** The words of a failure, for a person: a refusal's own, else the error's. */
 export const whyOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/** Drop any cached app identity for `peer` (e.g. after linking, rotating, or unlinking). */
+export function clearIdentity(peer = PEER, app = STAKWORK_APP): void {
+  identities.delete(`${peer}\0${app}`);
+}
+
+/** Parse a `stakwork-link:<base64url(JSON)>` one-time pairing code. */
+export function parseLinkCode(raw: string): { url: string; requestId: string; secret: string } {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith(LINK_CODE_PREFIX)) {
+    throw new Error(`invalid_code: link code must start with "${LINK_CODE_PREFIX}"`);
+  }
+  const encoded = trimmed.slice(LINK_CODE_PREFIX.length).trim();
+  if (!encoded) throw new Error("invalid_code: link code is empty");
+  let parsed: unknown;
+  try {
+    const json = Buffer.from(encoded, "base64url").toString("utf8");
+    parsed = JSON.parse(json);
+  } catch {
+    throw new Error("invalid_code: link code is malformed");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("invalid_code: link code payload is malformed");
+  }
+  const rec = parsed as Record<string, unknown>;
+  const requestId = typeof rec.requestId === "string" ? rec.requestId.trim() : "";
+  const secret = typeof rec.secret === "string" ? rec.secret.trim() : "";
+  const url = typeof rec.url === "string" ? rec.url.trim().replace(/\/+$/, "") : "";
+  if (!requestId || !secret) {
+    throw new Error("invalid_code: link code is missing requestId or secret");
+  }
+  return { url, requestId, secret };
+}
+
+/** Normalize and validate an http(s) base URL, stripping trailing slashes. */
+export function normalizeHttpUrl(raw: string | undefined, label: string): string {
+  const trimmed = (raw ?? "").trim().replace(/\/+$/, "");
+  if (!trimmed) throw new Error(`invalid_url: ${label} is required`);
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`invalid_url: ${label} must be a valid http(s) URL`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`invalid_url: ${label} must start with http:// or https://`);
+  }
+  return trimmed;
+}

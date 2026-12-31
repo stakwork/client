@@ -12,6 +12,10 @@ attributes:
   error: "?string"
   # When it last worked.
   ok_at: "?float"
+  # Customer ID on Stakwork's box, Stakwork's base URL, and when this link was established.
+  customer_id: "?string"
+  stakwork_url: "?string"
+  linked_at: "?float"
 key_spec: name
 find_by: [name]
 embed: false

@@ -1074,4 +1074,107 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     await assert.rejects(page("app/verify", { apps: ["acme-tested"] }), /app\/verify/);
     await assert.rejects(step(A, `${CLIENT}/run-tests`, { app: "acme-tested" }, "kim", { name: `${CLIENT}/link` }), /admin_only/);
   });
+
+  it("links two boxes with a one-time code, hands off tasks both ways, rotates tokens, and unlinks", async () => {
+    const { S, A } = boxes;
+    const page = (type: string, config: Record<string, unknown> = {}) => asPage(A, `${CLIENT}/link`, "jo", type, config);
+
+    // Expose Stakwork's claim-link workflow in its public view so the customer box can claim codes over HTTP.
+    const pub = await req(S, "/public-view", {
+      method: "PUT",
+      body: { runnable: [{ kind: "workflow", name: "stakwork/stakwork/claim-link" }] },
+    });
+    assert.equal(pub.status, 200, pub.text);
+
+    // Admin-only guard on the three new link management steps.
+    await assert.rejects(step(A, `${CLIENT}/connect-link`, { code: "stakwork-link:abc" }, "kim", { name: `${CLIENT}/link` }), /admin_only/);
+    await assert.rejects(step(A, `${CLIENT}/rotate-link`, {}, "kim", { name: `${CLIENT}/link` }), /admin_only/);
+    await assert.rejects(step(A, `${CLIENT}/unlink`, {}, "kim", { name: `${CLIENT}/link` }), /admin_only/);
+
+    // 1. Unlink both boxes first so we start from a clean unlinked state.
+    const unlinked = await page(`${CLIENT}/unlink`, {});
+    assert.equal(unlinked.ok, true);
+    assert.equal(unlinked.peerDeleted, true);
+    await staff("unlink-customer", { customerId: "acme" });
+
+    const beforeLink = await page(`${CLIENT}/status`, {});
+    assert.equal(beforeLink.link.ok, false);
+    assert.equal(beforeLink.link.customerId, undefined);
+    assert.equal(beforeLink.link.stakworkUrl, undefined);
+    assert.equal(beforeLink.link.linkedAt, undefined);
+
+    // 2. Stakwork admin generates a one-time link code; customer admin connects with it.
+    const generated = await staff("create-link-code", { customerId: "acme" });
+    assert.ok(typeof generated.code === "string" && generated.code.startsWith("stakwork-link:"), JSON.stringify(generated));
+
+    const connected = await page(`${CLIENT}/connect-link`, {
+      code: generated.code,
+      clientUrl: A.url,
+      stakworkUrl: S.url,
+    });
+    assert.equal(connected.ok, true);
+    assert.equal(connected.customerId, "acme");
+    assert.equal(connected.stakworkUrl, S.url);
+    assert.equal(connected.pinged, true);
+    assert.equal(typeof connected.linkedAt, "number");
+
+    // Reusing the same one-time code fails.
+    await assert.rejects(
+      page(`${CLIENT}/connect-link`, { code: generated.code, clientUrl: A.url, stakworkUrl: S.url }),
+      /already_claimed|claim_failed/,
+    );
+
+    // Status reflects the live link and non-secret metadata; no raw tokens in the graph.
+    const afterLink = await page(`${CLIENT}/status`, {});
+    assert.equal(afterLink.link.ok, true, JSON.stringify(afterLink.link));
+    assert.equal(afterLink.link.customerId, "acme");
+    assert.equal(afterLink.link.stakworkUrl, S.url);
+    assert.equal(typeof afterLink.link.linkedAt, "number");
+    const linkNodes = await nodes(A, CLIENT, "StakworkClientLink", { name: "stakwork" });
+    assert.equal(linkNodes.length, 1);
+    const propsJson = JSON.stringify(linkNodes[0]!.properties);
+    assert.ok(!propsJson.includes("token"), "no raw token stored in StakworkClientLink");
+
+    // 3. Prove two-way task handoff works over the freshly paired tokens.
+    const run1 = await launch(A, "asks-pets", { skill: "pet-match", lost: "Biscuit" }, "jo");
+    await waiting(A, "asks-pets", run1);
+    await askOf(run1);
+    const got1 = await worker("ann", "next", { type: "pet-match" });
+    assert.ok(got1.lease, JSON.stringify(got1));
+    assert.deepEqual(got1.show, { lost: "Biscuit" });
+    await answers("ann", got1, { same: true }, { "found.txt": "clear photo of Biscuit" });
+    const done1 = await ended(A, "asks-pets", run1);
+    assert.equal(done1.status, "success", JSON.stringify(done1.error));
+    assert.equal(done1.output.same, true);
+
+    // 4. Rotate both tokens without downtime and prove two-way handoff still works.
+    const rotated = await page(`${CLIENT}/rotate-link`, { clientUrl: A.url });
+    assert.equal(rotated.ok, true);
+    assert.equal(typeof rotated.exp, "number");
+
+    const afterRotate = await page(`${CLIENT}/status`, {});
+    assert.equal(afterRotate.link.ok, true, JSON.stringify(afterRotate.link));
+
+    const run2 = await launch(A, "asks-pets", { skill: "pet-match", lost: "Milo" }, "jo");
+    await waiting(A, "asks-pets", run2);
+    await askOf(run2);
+    const got2 = await worker("ann", "next", { type: "pet-match" });
+    assert.ok(got2.lease, JSON.stringify(got2));
+    assert.deepEqual(got2.show, { lost: "Milo" });
+    await answers("ann", got2, { same: false }, { "found.txt": "clear photo of another dog" });
+    const done2 = await ended(A, "asks-pets", run2);
+    assert.equal(done2.status, "success", JSON.stringify(done2.error));
+    assert.equal(done2.output.same, false);
+
+    // 5. Unlink clears peer and metadata cleanly.
+    const finalUnlink = await page(`${CLIENT}/unlink`, {});
+    assert.equal(finalUnlink.ok, true);
+    assert.equal(finalUnlink.peerDeleted, true);
+
+    const afterUnlink = await page(`${CLIENT}/status`, {});
+    assert.equal(afterUnlink.link.ok, false);
+    assert.equal(afterUnlink.link.customerId, undefined);
+    assert.equal(afterUnlink.link.stakworkUrl, undefined);
+    assert.equal(afterUnlink.link.linkedAt, undefined);
+  });
 });

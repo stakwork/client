@@ -41,6 +41,9 @@ grants:
     - stakwork/client/run-tests
     - stakwork/client/test-run
     - stakwork/client/status
+    - stakwork/client/connect-link
+    - stakwork/client/rotate-link
+    - stakwork/client/unlink
     - stakwork/client/set-work
     - stakwork/client/tasks
     - stakwork/client/task
