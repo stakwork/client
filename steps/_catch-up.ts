@@ -28,6 +28,7 @@
 import { ASK, CHECK, LINK, SKILL, START, byName, checkOf, create, edit, find, json, startOf, type Node } from "./_graph.js";
 import { CHECK_WORKFLOW, HANDING_MS, STARTING_MS, askId, askOf, hash, wake } from "./_asks.js";
 import { cancelAt } from "./_cancel.js";
+import { linkNode } from "./_connect.js";
 import { saveAnswerFiles, type Listed, type Saved } from "./_files.js";
 import { practiceVerdict } from "./_practice.js";
 import { PEER, Refused, STAKWORK, stakwork, whyOf } from "./_link.js";
@@ -70,16 +71,6 @@ export interface CaughtUp {
   changed: number;
   errors: string[];
   error?: string;
-}
-
-/** The link's node, made the first time. */
-async function linkNode(ctx: any): Promise<Node> {
-  const have = await byName(ctx, LINK, PEER);
-  if (have) return have;
-  await create(ctx, LINK, { name: PEER });
-  const made = await byName(ctx, LINK, PEER);
-  if (!made) throw new Error("stakwork/client: the link's record was not made");
-  return made;
 }
 
 /** Accepted and ended tasks, one catch-up at a time on this box: a second
