@@ -5,7 +5,8 @@
 // workers: the copy, and what their calls on it did there), Tasks (each
 // one's pages as a grid, its answer as fields, what the check here said,
 // the run here; OK or Send back while it waits for this box's OK), Spent,
-// and Link. Workers show by label, never by name.
+// and Link. Workers show by label, never by name. On a box not linked with
+// Stakwork yet, Connect is the whole page.
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useStrutClient, useToolInput } from "@strut/kit";
@@ -17,13 +18,19 @@ import { Work } from "./components/Work";
 import { WorkPages } from "./components/WorkPages";
 import { TaskDetail, TaskList } from "./components/Tasks";
 import { Spent } from "./components/Spent";
+import { Connect } from "./components/Connect";
 import { Link } from "./components/Link";
 
 type Tab = "work" | "tasks" | "spent" | "link";
 
 export default function App() {
   const client = useStrutClient();
-  const status = useQuery({ queryKey: ["stakwork", "status"], queryFn: () => client.run<Status>(STEP.status, {}), refetchInterval: 60_000 });
+  const status = useQuery({
+    queryKey: ["stakwork", "status"],
+    queryFn: () => client.run<Status>(STEP.status, {}),
+    // Quicker while Stakwork's answer is awaited.
+    refetchInterval: (q) => (q.state.data?.link.askedAt ? 5_000 : 60_000),
+  });
   const [tab, setTab] = useState<Tab>("work");
   const [task, setTask] = useState<string | null>(null);
   const [skill, setSkill] = useState("");
@@ -38,12 +45,19 @@ export default function App() {
     if (input["skill"]) setSkill(input["skill"]);
   }, [input]);
   const skills = status.data?.skills ?? [];
+  if (status.data && !status.data.link.linked)
+    return (
+      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
+        <h1 className="text-xl font-semibold">Stakwork</h1>
+        <Connect link={status.data.link} />
+      </main>
+    );
   const toCheck = skills.reduce((n, s) => n + (s.tasks?.checking ?? 0), 0);
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
       <header className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">Stakwork</h1>
-        {status.data ? status.data.link.ok ? <Badge variant="secondary">Linked</Badge> : <Badge variant="destructive">Not linked</Badge> : null}
+        {status.data ? status.data.link.ok ? <Badge variant="secondary">Linked</Badge> : <Badge variant="destructive">Not working</Badge> : null}
       </header>
       <ErrorLine error={status.error} />
       <Tabs value={tab} onValueChange={(v) => (setTab(v as Tab), setTask(null))}>

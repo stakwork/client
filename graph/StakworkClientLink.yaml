@@ -12,6 +12,15 @@ attributes:
   error: "?string"
   # When it last worked.
   ok_at: "?float"
+  # Connect (steps/_connect.ts): when an admin here asked, and that Stakwork
+  # said no; whom they asked, and the address of this box they gave.
+  asked_at: "?float"
+  refused_at: "?float"
+  stakwork_url: "?string"
+  url: "?string"
+  # When Connect made the link, and when to renew it.
+  linked_at: "?float"
+  renew_at: "?float"
 key_spec: name
 find_by: [name]
 embed: false

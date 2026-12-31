@@ -6,7 +6,11 @@
  * - this box keeps its record for Stakwork's box as the peer `stakwork`,
  *   holding a token for this customer's account there;
  * - Stakwork's box holds a token for the account `stakwork` here, which
- *   calls this package's page (`stakwork/client/link`) and nothing else.
+ *   calls this package's page (`stakwork/client/link`) and copies the work
+ *   pages made here.
+ *
+ * Fleet links a box it runs. On any other, an admin here presses Connect
+ * (steps/_connect.ts).
  *
  * Neither box holds a peer key, so neither can act as anyone else on the
  * other.
@@ -25,6 +29,8 @@
 export const PEER = "stakwork";
 /** Stakwork's account on this box: the one that tells it of a change. */
 export const ACCOUNT = "stakwork";
+/** This package's link page: the only app Stakwork's token can open here. */
+export const CLIENT_APP = "stakwork/client/link";
 /** The page on Stakwork's box whose steps answer a customer. */
 export const STAKWORK_APP = "stakwork/stakwork/customer";
 /** Stakwork's steps, by their full types. */
@@ -41,6 +47,7 @@ export const STAKWORK = {
   task: "stakwork/stakwork/task",
   spent: "stakwork/stakwork/spent",
   workPages: "stakwork/stakwork/work-pages",
+  rotateLink: "stakwork/stakwork/rotate-link",
 } as const;
 
 /** strut's tool for a page's step: `step_run` (strut's src/apps/tools.ts). */
@@ -128,3 +135,8 @@ export const fetchStakwork = (ctx: any, path: string): Promise<Response> => peer
 
 /** The words of a failure, for a person: a refusal's own, else the error's. */
 export const whyOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/** Forget the app's identity on `peer`: the record for it changed. */
+export function clearIdentity(peer = PEER, app = STAKWORK_APP): void {
+  identities.delete(`${peer}\0${app}`);
+}

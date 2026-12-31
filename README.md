@@ -101,7 +101,9 @@ boxes are its `customers-contract.md`.
     (`StakworkClientPractice`): they never reach Stakwork, and their check,
     or none, decides them.
   - **Spent**: what the work paid Stakwork's workers, by month.
-  - **Link**: whether the link works.
+  - **Link**: whether the link works, and Disconnect.
+
+  On a box not linked yet the page is Connect alone (The link, below).
 
 ## Jamie's guide
 
@@ -127,13 +129,30 @@ runs while the page names none.
 
 ## The link
 
-Stadeum links the two boxes both ways with person tokens that open only the
-apps (strut's `POST /peers/tokens { actor, apps: true }`):
+Two person tokens that open only apps link the boxes both ways:
 
 - here, the peer `stakwork` holds a token for the customer's account on
   Stakwork's box;
 - on Stakwork's box, the customer's peer record holds a token for the
-  account `stakwork` here.
+  account `stakwork` here. It opens every app here but an admin's, for
+  Stakwork to copy the work pages.
+
+Fleet makes the link for a box it runs, and renews it. On any other box an
+admin opens the Stakwork page and presses **Connect** (`steps/_connect.ts`):
+
+1. `connect` asks Stakwork, through its public workflow
+   `stakwork/stakwork/connect`: the company, this box's address, whoever
+   pressed, and a token for the account `stakwork` here. That one opens this
+   package's page alone, where that account may only say that a task changed
+   and answer this request, and it lasts 30 days, as the request does.
+2. The page says it waits. Stakwork's staff press Approve, and their box
+   calls `connected` here with a token for their door good for ten minutes.
+3. `connected` makes both lasting tokens at once, each good for a year. The
+   page turns into the work. Refused, it says so, and Connect is there again.
+
+The check-in renews such a link halfway through its year. The box needs an
+https address Stakwork can reach, and a strut that lets this package keep its
+peer link (`requires: peers`).
 
 ## On a customer's box
 

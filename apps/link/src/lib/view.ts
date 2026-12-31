@@ -6,6 +6,8 @@
 /** The steps the page calls: this package's, which read Stakwork's box through the link. */
 export const STEP = {
   status: "stakwork/client/status",
+  connect: "stakwork/client/connect",
+  unlink: "stakwork/client/unlink",
   setWork: "stakwork/client/set-work",
   tasks: "stakwork/client/tasks",
   task: "stakwork/client/task",
@@ -39,7 +41,21 @@ export interface Claims {
 export const testWords: Record<string, string> = { supported: "Passes", refuted: "Fails", stale: "Out of date", unknown: "Not run" };
 
 export interface Status {
-  link: { ok: boolean; error?: string; checkedAt?: number; okAt?: number; lastError?: string };
+  link: {
+    ok: boolean;
+    error?: string;
+    checkedAt?: number;
+    okAt?: number;
+    lastError?: string;
+    /** Whether this box is linked with Stakwork's, working or not. */
+    linked: boolean;
+    /** Not linked: when an admin here asked, while Stakwork has not answered. */
+    askedAt?: number;
+    /** Not linked: Stakwork said no. */
+    refused?: boolean;
+    /** Where this box answers. */
+    url?: string;
+  };
   skills: Skill[];
 }
 export interface Skill {

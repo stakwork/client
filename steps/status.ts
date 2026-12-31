@@ -1,4 +1,5 @@
 import { z, defineStep } from "strut";
+import { asking, record } from "./_connect.js";
 import { LINK, byName } from "./_graph.js";
 import { PEER, STAKWORK, stakwork, whyOf } from "./_link.js";
 import { adminOnly } from "./_page.js";
@@ -42,12 +43,20 @@ export default defineStep({
       }))
       .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     const k = kept?.properties ?? {};
+    const url = typeof ctx?.services?.peers?.publicUrl === "function" ? ctx.services.peers.publicUrl() : undefined;
+    const linked = live.ok || !!(await record(ctx));
     return {
       link: {
         ...live,
         ...(typeof k.checked_at === "number" ? { checkedAt: k.checked_at } : {}),
         ...(typeof k.ok_at === "number" ? { okAt: k.ok_at } : {}),
         ...(typeof k.error === "string" && k.error ? { lastError: k.error } : {}),
+        // This box keeps a record for Stakwork's; without one, the page is Connect.
+        linked,
+        ...(!linked && asking(k) ? { askedAt: Number(k.asked_at) } : {}),
+        ...(!linked && typeof k.refused_at === "number" ? { refused: true } : {}),
+        // Where this box answers, as strut knows it.
+        ...(typeof url === "string" && url ? { url } : {}),
       },
       skills,
     };

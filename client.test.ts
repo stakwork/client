@@ -211,6 +211,8 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
         store: new FileRunStore(root),
         kit,
         enableMcp: true,
+        // The boxes are on this machine: `connect` runs Stakwork's public workflow at a local address.
+        remote: { local: true },
         serveUi: false,
         enableChat: false,
         scheduler: false,
@@ -1023,7 +1025,7 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
 
   /** Call a step as a page of a box does, through its own door: the page's identity, then `step_run` on `/mcp`, as `as`. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const asPage = async (box: Box, app: string, as: string, type: string, config: Record<string, unknown> = {}): Promise<any> => {
+  const asPage = async (box: Box, app: string, as: string, type: string, config: Record<string, unknown> = {}, bearer?: string): Promise<any> => {
     const listed = (req(box, "/apps").then((r) => r.json()) as Promise<{ apps: Array<{ name: string; activeVersion?: string }> }>);
     const found = (await listed).apps.find((a) => a.name === app);
     assert.ok(found, `${box.name} has ${app}`);
@@ -1033,7 +1035,8 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     assert.ok(identity, `${app} on ${box.name} has an identity`);
     const res = await box.strut.app.request("/mcp", {
       method: "POST",
-      headers: { ...admin, accept: "application/json, text/event-stream", "x-strut-actor": as },
+      // `bearer`: by a person's token, as the other box calls, not the box's own key.
+      headers: { ...admin, accept: "application/json, text/event-stream", ...(bearer ? { authorization: `Bearer ${bearer}` } : { "x-strut-actor": as }) },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "step_run", arguments: { app: identity, type, config } } }),
     });
     const body = await res.text();
@@ -1073,5 +1076,99 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     await assert.rejects(page(`${CLIENT}/run-tests`, { app: `${CLIENT}/link` }), /not_a_work_page/);
     await assert.rejects(page("app/verify", { apps: ["acme-tested"] }), /app\/verify/);
     await assert.rejects(step(A, `${CLIENT}/run-tests`, { app: "acme-tested" }, "kim", { name: `${CLIENT}/link` }), /admin_only/);
+  });
+
+  it("Connect: a box asks Stakwork, staff approve, and both boxes hold a link that lasts; it is renewed halfway through its year", async () => {
+    const { S, A } = boxes;
+    const CONNECT = "stakwork/stakwork/connect";
+    const DAY = 86_400_000;
+    const page = (type: string, config: Record<string, unknown> = {}) => asPage(A, `${CLIENT}/link`, "jo", `${CLIENT}/${type}`, config);
+    const link = async () => (await page("status")).link;
+    const connect = () => page("connect", { company: "Acme Pets", url: `${A.url}/`, stakworkUrl: S.url });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const requests = async (): Promise<any[]> => (await staff("customers", {})).requests;
+    const peers = async (box: Box) => ((await req(box, "/peers")).json() as { peers: Array<{ id: string; baseUrl: string }> }).peers.map((p) => [p.id, p.baseUrl]);
+    const node = async () => (await nodes(A, CLIENT, "StakworkClientLink", { name: "stakwork" }))[0]?.properties ?? {};
+
+    // An admin's alone; and Stakwork answers only a box that asked.
+    for (const type of ["connect", "unlink"]) await assert.rejects(step(A, `${CLIENT}/${type}`, { company: "x", url: A.url }, "kim", { name: `${CLIENT}/link` }), /admin_only/);
+    await assert.rejects(step(A, `${CLIENT}/connected`, { token: "x" }, "kim", { name: `${CLIENT}/link` }), /not_stakwork/);
+    await assert.rejects(connect(), /connected already|connected to Stakwork already/);
+
+    // Disconnected here, and gone from Stakwork: a box nobody linked.
+    await page("unlink");
+    assert.equal((await req(S, "/peers/acme", { method: "DELETE" })).status, 200);
+    assert.deepEqual([(await link()).linked, (await link()).askedAt, (await link()).refused], [false, undefined, undefined]);
+    await assert.rejects(step(A, `${CLIENT}/connected`, { token: "x" }, "stakwork", { name: `${CLIENT}/link` }), /not_asked/);
+
+    // Stakwork takes requests once its staff open the door; until then the page says why.
+    await assert.rejects(connect());
+    assert.equal((await link()).askedAt, undefined);
+    const pub = await req(S, "/public-view", { method: "PUT", body: { runnable: [{ kind: "workflow", name: CONNECT }] } });
+    assert.equal(pub.status, 200, pub.text);
+
+    // Asked, and refused: the page says so.
+    await connect();
+    assert.equal(typeof (await link()).askedAt, "number");
+    let [r] = await requests();
+    assert.deepEqual([r.company, r.url, r.contact], ["Acme Pets", A.url, "jo"]);
+    await staff("answer-connect", { id: r.id, approve: false });
+    assert.deepEqual([(await link()).linked, (await link()).askedAt, (await link()).refused], [false, undefined, true]);
+    assert.deepEqual(await requests(), []);
+
+    // Asked again, from two presses: one request. Its pass opens this package's page here and nothing else.
+    await connect();
+    await connect();
+    assert.equal((await requests()).length, 1);
+    [r] = await requests();
+    const pass = (await nodes(S, "stakwork/stakwork", "StakworkRequest"))[0]!.properties.pass as string;
+    const seen = await A.strut.app.request("/apps", { headers: { authorization: `Bearer ${pass}` } });
+    assert.deepEqual(((await seen.json()) as { apps: Array<{ name: string }> }).apps.map((a) => a.name), [`${CLIENT}/link`]);
+    for (const path of ["/peers", "/secrets", "/workflows"]) assert.notEqual((await A.strut.app.request(path, { headers: { authorization: `Bearer ${pass}` } })).status, 200, path);
+    for (const type of ["status", "connect", "unlink", "set-work", "tasks"]) await assert.rejects(asPage(A, `${CLIENT}/link`, "stakwork", `${CLIENT}/${type}`, { company: "x", url: A.url, id: "x", name: "x" }, pass), /admin_only/, type);
+
+    // Approved: a customer named by its company, and a link both ways.
+    const { customer } = await staff("answer-connect", { id: r.id, approve: true });
+    assert.deepEqual([customer.id, customer.company, customer.contactName], ["acme-pets", "Acme Pets", "jo"]);
+    assert.deepEqual(await requests(), []);
+    assert.equal((await nodes(S, "stakwork/stakwork", "StakworkRequest")).length, 0, "the pass is gone with it");
+    assert.deepEqual(await peers(S), [["acme-pets", A.url]]);
+    assert.deepEqual(await peers(A), [["stakwork", S.url]]);
+    const now = await link();
+    assert.deepEqual([now.ok, now.linked, now.askedAt, now.refused], [true, true, undefined, undefined], JSON.stringify(now));
+    assert.equal((await staff("customers", {})).customers.find((c: { id: string }) => c.id === "acme-pets").linked, true);
+    await assert.rejects(step(A, `${CLIENT}/connected`, { token: "x" }, "stakwork", { name: `${CLIENT}/link` }), /not_asked/);
+
+    // Their work goes over it, and Stakwork copies a work page of theirs from here.
+    const published = await publishApp(A, "acme-lost", workPage("  lost-pets:\n    title: Lost pets"));
+    assert.equal(published.ok, true, JSON.stringify(published));
+    assert.ok((await page("status")).skills.some((s: { name: string }) => s.name === "lost-pets"));
+    const theirs = await S.strut.services.peers.fetch("acme-pets", "/apps");
+    const names = ((await theirs.json()) as { apps: Array<{ name: string; admin?: boolean }> }).apps;
+    assert.ok(names.some((a) => a.name === "acme-lost"), JSON.stringify(names.map((a) => a.name)));
+    assert.equal(names.some((a) => a.admin), false, "never an admin's page");
+
+    // Neither box's records hold a lasting token in the clear.
+    const { renew_at, linked_at } = await node();
+    assert.ok(Math.abs(renew_at - linked_at - 182.5 * DAY) < DAY, String(renew_at - linked_at));
+    assert.ok(!/token|pass/.test(Object.keys(await node()).join()), Object.keys(await node()).join());
+
+    // Not due, the check-in leaves it; due, it renews both sides, and the link works on.
+    await checkIn();
+    assert.equal((await node()).renew_at, renew_at);
+    const [mine] = await nodes(A, CLIENT, "StakworkClientLink", { name: "stakwork" });
+    await runSingleStep("graph/edit-node", A.strut.getRegistry(), A.strut.services, { config: { ref_id: mine.ref_id, node_data: { renew_at: Date.now() - 1 } }, literalConfig: true, package: CLIENT });
+    await checkIn();
+    assert.ok((await node()).renew_at > Date.now() + 180 * DAY);
+    assert.equal((await link()).ok, true);
+    assert.equal((await S.strut.services.peers.fetch("acme-pets", "/apps")).status, 200);
+
+    // It lost its side and asks again: the same customer, never a second.
+    await page("unlink");
+    await connect();
+    [r] = await requests();
+    assert.equal((await staff("answer-connect", { id: r.id, approve: true })).customer.id, "acme-pets");
+    assert.deepEqual((await staff("customers", {})).customers.map((c: { id: string }) => c.id).sort(), ["acme", "acme-pets"]);
+    assert.equal((await link()).ok, true);
   });
 });
