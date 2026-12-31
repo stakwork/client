@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { STEP, payText, type Skill } from "../lib/view";
+import { STEP, copiesText, payText, type CopiesRule, type Skill } from "../lib/view";
 import { Empty, ErrorLine, Note, Stat } from "./bits";
 
 export function Work(props: { skills: Skill[]; open: (skill: string) => void }) {
@@ -39,6 +39,7 @@ export function Work(props: { skills: Skill[]; open: (skill: string) => void }) 
                 <TableHead className="w-12">On</TableHead>
                 <TableHead>Work</TableHead>
                 <TableHead>Pays</TableHead>
+                <TableHead>Voting</TableHead>
                 <TableHead className="text-right">To check</TableHead>
                 <TableHead className="text-right">In progress</TableHead>
                 <TableHead className="text-right">Waiting</TableHead>
@@ -60,6 +61,9 @@ export function Work(props: { skills: Skill[]; open: (skill: string) => void }) 
                   <TableCell className="whitespace-nowrap" onClick={stop}>
                     <Pay skill={s} />
                   </TableCell>
+                  <TableCell className="whitespace-nowrap" onClick={stop}>
+                    <Voting skill={s} />
+                  </TableCell>
                   <TableCell className={cn("text-right tabular-nums", (s.tasks?.checking ?? 0) > 0 && "font-semibold")}>{s.tasks?.checking ?? 0}</TableCell>
                   <TableCell className="text-right tabular-nums">{s.tasks?.working ?? 0}</TableCell>
                   <TableCell className="text-right tabular-nums">{s.tasks?.open ?? 0}</TableCell>
@@ -76,12 +80,12 @@ export function Work(props: { skills: Skill[]; open: (skill: string) => void }) 
 /** A click on a control in a row: the row's own click (open its tasks) waits. */
 const stop = (e: MouseEvent) => e.stopPropagation();
 
-/** Set a kind of work's switch or pay at Stakwork, then read the work again. */
+/** Set a kind of work's switch, pay, or voting rule at Stakwork, then read the work again. */
 function useSetWork() {
   const client = useStrutClient();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (cfg: { name: string; enabled?: boolean; paySats?: number }) => client.run(STEP.setWork, cfg),
+    mutationFn: (cfg: { name: string; enabled?: boolean; paySats?: number; copies?: CopiesRule | null }) => client.run(STEP.setWork, cfg),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["stakwork", "status"] }),
   });
 }
@@ -146,6 +150,136 @@ function Pay(props: { skill: Skill }) {
           Cancel
         </Button>
       </div>
+      {set.error ? <ErrorLine error={set.error} className="text-xs" /> : null}
+    </form>
+  );
+}
+
+const COPIES_MAX = 10;
+const COPIES_ATTEMPTS_MAX = 50;
+
+function Voting(props: { skill: Skill }) {
+  const set = useSetWork();
+  const [editing, setEditing] = useState(false);
+  const [on, setOn] = useState(false);
+  const [maxStr, setMaxStr] = useState("3");
+  const [agreeStr, setAgreeStr] = useState("2");
+  const [attemptsStr, setAttemptsStr] = useState("");
+
+  if (!editing) {
+    return (
+      <div className="flex items-center gap-1">
+        <span className={cn(!props.skill.copies && "text-muted-foreground")}>{copiesText(props.skill)}</span>
+        <Button
+          size="icon"
+          variant="ghost"
+          className="size-7"
+          aria-label="Change voting"
+          onClick={() => {
+            const c = props.skill.copies;
+            setOn(!!c);
+            setMaxStr(String(c?.max ?? 3));
+            setAgreeStr(String(c?.agree ?? 2));
+            setAttemptsStr(c?.maxAttempts !== undefined ? String(c.maxAttempts) : "");
+            set.reset();
+            setEditing(true);
+          }}
+        >
+          <Pencil className="size-3.5" />
+        </Button>
+      </div>
+    );
+  }
+
+  const max = Number(maxStr);
+  const agree = Number(agreeStr);
+  const hasAttempts = attemptsStr.trim() !== "";
+  const maxAttempts = Number(attemptsStr);
+
+  let problem: string | null = null;
+  if (on) {
+    if (maxStr.trim() === "" || !Number.isInteger(max) || max < 2 || max > COPIES_MAX) {
+      problem = `Votes must be 2 to ${COPIES_MAX}`;
+    } else if (agreeStr.trim() === "" || !Number.isInteger(agree) || agree < 1 || agree > max) {
+      problem = `Agree must be 1 to ${max}`;
+    } else if (hasAttempts && (!Number.isInteger(maxAttempts) || maxAttempts < max || maxAttempts > COPIES_ATTEMPTS_MAX)) {
+      problem = `Max attempts must be ${max} to ${COPIES_ATTEMPTS_MAX}`;
+    }
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (problem) return;
+        const copies: CopiesRule | null = on
+          ? { max, agree, ...(hasAttempts ? { maxAttempts } : {}) }
+          : null;
+        set.mutate({ name: props.skill.name, copies }, { onSuccess: () => setEditing(false) });
+      }}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-1.5 text-xs">
+          <Switch checked={on} onCheckedChange={setOn} aria-label="Multiple workers vote" />
+          <span>{on ? "Voting on" : "1 worker"}</span>
+        </label>
+        {on && (
+          <>
+            <label className="flex items-center gap-1 text-xs text-muted-foreground">
+              <span>Votes</span>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={2}
+                max={COPIES_MAX}
+                step={1}
+                value={maxStr}
+                onChange={(e) => setMaxStr(e.target.value)}
+                className="h-8 w-16 text-foreground"
+                aria-label="Max votes"
+                autoFocus
+              />
+            </label>
+            <label className="flex items-center gap-1 text-xs text-muted-foreground">
+              <span>Agree</span>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={COPIES_MAX}
+                step={1}
+                value={agreeStr}
+                onChange={(e) => setAgreeStr(e.target.value)}
+                className="h-8 w-16 text-foreground"
+                aria-label="Required matching answers"
+              />
+            </label>
+            <label className="flex items-center gap-1 text-xs text-muted-foreground">
+              <span>Max attempts</span>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={2}
+                max={COPIES_ATTEMPTS_MAX}
+                step={1}
+                placeholder="Optional"
+                value={attemptsStr}
+                onChange={(e) => setAttemptsStr(e.target.value)}
+                className="h-8 w-20 text-foreground"
+                aria-label="Max attempts"
+              />
+            </label>
+          </>
+        )}
+        <Button size="sm" type="submit" disabled={!!problem || set.isPending}>
+          {set.isPending ? "Saving…" : "Save"}
+        </Button>
+        <Button size="sm" type="button" variant="ghost" onClick={() => setEditing(false)}>
+          Cancel
+        </Button>
+      </div>
+      {problem ? <div className="text-xs text-destructive">{problem}</div> : null}
       {set.error ? <ErrorLine error={set.error} className="text-xs" /> : null}
     </form>
   );
