@@ -85,7 +85,8 @@ tasks:
   properties, required }`, its fields a worker fills in), `attachments`
   (`{ max, min, types }`), `keep` (over time), `start` (any time),
   `check` (the workflow that checks each answer), `tutorial` (how it is
-  done, a few cards), `pick` (workers pick from a list), `leaseSeconds` and
+  done, a few cards), `pick` (workers pick from a list), `live` (done live on
+  a paired device here, such as a robot), `leaseSeconds` and
   `withinHours`. Never whether it is on, what it pays or who may take it:
   a page that says them is refused.
 - Grant those eight worker steps, and never `withdraw`: workers take their

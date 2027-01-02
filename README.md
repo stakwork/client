@@ -71,6 +71,13 @@ boxes are its `customers-contract.md`.
   - on the copy a run's `human` step is a try too: the journey's worker
     takes it with `next`, and its accepted answer goes on in that run, by
     `Practice`.
+- **Live work** (`live: true` in a page's `tasks:`): work done on a device
+  paired with an app here, such as a robot somebody drives free. The `human`
+  step names it, `show: { device: <its id>, … }`; the id stays on this box.
+  The device calls `stakwork/client/live-ticket` as itself (its app lists
+  that step under `hosts.device.steps`) and gets the room of the Stakwork
+  worker who has its task now, each turn another room, until the task ends.
+  No other device, and no person here, is given it.
 - **The page, "Stakwork"** (`stakwork/client/link`): a simple version of
   Stakwork's own admin page, built from that page's own parts (copied into
   `apps/link/src/components`), for this customer's work alone, read through

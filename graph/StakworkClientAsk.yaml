@@ -11,6 +11,9 @@ attributes:
   workflow: "?string"
   run_id: "?string"
   path: "?string"
+  # The paired device here it is about (`show.device`): only it may join the
+  # worker's live room (steps/live-ticket.ts). Never told to Stakwork.
+  device: "?string"
   # Stakwork's id for the task, once it is handed out.
   task: "?string"
   # handing (being handed to Stakwork) | open | accepted | ended

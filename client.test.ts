@@ -656,6 +656,98 @@ describe("stakwork/client: a customer's box and Stakwork's", () => {
     await assert.rejects(step(A, `${CLIENT}/work-pages`, {}, "kim", { name: `${CLIENT}/link` }), /admin_only/);
   });
 
+  it("live work: each worker's turn has a room of its own, a paired device here joins it, and it closes as the turn ends", async () => {
+    const { A, S } = boxes;
+    const { keySignIn, publicAppToken, stepCall } = await from("test-util/public-door.ts");
+    const WebSocket = createRequire(join(STRUT, "package.json"))("ws");
+    const onS = (path: string, init: RequestInit = {}) => S.strut.app.request(`${S.url}${path}`, init);
+    // Stakwork's video server: its workers' copy of the page joins that one alone.
+    for (const [name, value] of [["LIVEKIT_URL", "wss://video.stakwork.test"], ["LIVEKIT_API_KEY", "key"], ["LIVEKIT_API_SECRET", "secret"]]) {
+      assert.equal((await req(S, `/secrets/${name}`, { method: "PUT", body: { value } })).status, 200);
+    }
+    const page = workPage("  drive:\n    title: Free a robot\n    live: true\n    leaseSeconds: 600\n    answer: { type: object, properties: { freed: { type: boolean } } }")
+      .replace("permissions: [camera]", "permissions: [live-video]\ncsp: { resourceDomains: [https://elsewhere.test] }");
+    const published = await publishApp(A, "acme-drive", page);
+    assert.ok(published.ok, published.ok ? "" : published.errors.join("\n"));
+    await staff("save-skill", { name: "drive", enabled: true, open: true });
+    const identity = await publicAppToken(onS, "acme/acme-drive");
+    const copy = (await S.strut.workspace.getApp("acme/acme-drive"))!.manifest;
+    assert.deepEqual([copy.permissions, copy.csp], [["live-video"], { resourceDomains: ["https://video.stakwork.test"] }]);
+
+    await A.strut.workspace.publishWorkflow("asks-drive", "v1", {
+      steps: [
+        { id: "ask", type: "human", config: { task: "drive", show: { robot: "Rover", why: "Stuck on a rug", device: "rover1" } } },
+        { id: "done", type: "pack", config: { freed: "{{ ask.answer.freed }}", by: "{{ ask.by }}" } },
+      ],
+    });
+    const device = (id: string, wait = 0) => step(A, `${CLIENT}/live-ticket`, { wait }, `device:${id}`);
+    assert.deepEqual(await device("rover1"), { state: "ended" }, "nothing is asked about it yet");
+    const runId = await launch(A, "asks-drive");
+    await askOf(runId);
+    assert.deepEqual(await device("rover1"), { state: "waiting" });
+    assert.deepEqual(await device("rover2"), { state: "ended" }, "another device here is told of nothing");
+    await assert.rejects(step(A, `${CLIENT}/live-ticket`, {}, "jo", { name: `${CLIENT}/link`, admin: true }), /devices_only/);
+
+    // Two workers, each on the page Stakwork serves.
+    const person = async () => {
+      const who = await keySignIn(onS);
+      const call = async (type: string, config: Record<string, unknown> = {}) => {
+        const r = await stepCall(onS, "/public/mcp", `stakwork/stakwork/${type}`, config, { authorization: `Bearer ${who.token}` }, identity);
+        assert.equal(r.error, undefined, r.error);
+        return r.result;
+      };
+      return { actor: who.actor as string, call };
+    };
+    const [ann, bea] = [await person(), await person()];
+    const waits = device("rover1", 10_000);
+    const mine = await ann.call("next", { type: "drive" });
+    assert.deepEqual(mine.show, { robot: "Rover", why: "Stuck on a rug" }, "the device's id stays on Acme's box");
+    assert.match(mine.live.channel, /^[\w-]{20,}$/);
+    const claims = (token: string) => JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString());
+    assert.equal(mine.live.video.url, "wss://video.stakwork.test");
+    const ticket = await waits;
+    assert.equal(ticket.state, "here");
+    assert.match(ticket.by, /^Worker [0-9a-f]{6}$/);
+    assert.doesNotMatch(JSON.stringify({ ...ticket, token: claims(ticket.token.replace(/^[^.]*\./, "x.")) ?? "" }), new RegExp(ann.actor));
+    const [sees, sends] = [claims(mine.live.video.token).video, claims(ticket.video.token).video];
+    assert.equal(sees.room, sends.room);
+    assert.deepEqual([sees.canPublish, sees.canSubscribe, sends.canPublish, sends.canSubscribe], [false, true, true, false]);
+
+    // The device joins, and the room holds the two of them.
+    const join_ = async (t: { url: string; path: string; token: string }) => {
+      const ws = new WebSocket(`${t.url.replace(/^http/, "ws")}${t.path}?token=${encodeURIComponent(t.token)}`);
+      const frames: Array<Record<string, unknown>> = [];
+      ws.on("message", (m: Buffer) => frames.push(JSON.parse(String(m))));
+      const closed = new Promise<void>((r) => ws.on("close", () => r()));
+      await new Promise((ok, no) => (ws.on("open", ok), ws.on("error", no)));
+      return { ws, frames, closed };
+    };
+    const robot = await join_(ticket);
+    robot.ws.send(JSON.stringify({ op: "send", messages: [{ key: "status", data: { moving: false } }] }));
+    const room = { name: "acme/acme-drive", version: "" };
+    const heard = await until(() => S.strut.services.channels.read(room, mine.live.channel), (r: { messages: unknown[] }) => r.messages.length > 0, "the room hears the robot");
+    assert.deepEqual(heard.messages[0].data, { moving: false });
+
+    // She gives it back: the room closes at once, and the robot is out of it.
+    await ann.call("skip", { lease: mine.lease });
+    await robot.closed;
+    assert.deepEqual(await device("rover1"), { state: "waiting" });
+    // Her ticket opens nothing now.
+    await assert.rejects(join_(ticket));
+
+    // Bea's turn is another room.
+    const hers = await bea.call("next", { type: "drive" });
+    assert.notEqual(hers.live.channel, mine.live.channel);
+    const second = await device("rover1");
+    assert.notEqual(second.by, ticket.by);
+    const again = await join_(second);
+    await bea.call("submit", { lease: hers.lease, answer: { freed: true } });
+    await again.closed;
+    const done = await ended(A, "asks-drive", runId);
+    assert.deepEqual([done.status, done.output.freed, done.output.by], ["success", true, second.by]);
+    assert.deepEqual(await device("rover1"), { state: "ended" });
+  });
+
   it("a work page Stakwork's box could not copy: the page says which version, when, and why, in Acme's words, until a copy works", async () => {
     const { copyFailedText } = (await import(pathToFileURL(join(HERE, "apps/link/src/lib/view.ts")).href)) as { copyFailedText: (why: string) => string };
     // Stakwork's reasons, as Acme reads them.

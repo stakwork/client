@@ -303,6 +303,9 @@ export async function sendVerdict(ctx: any, check: Node): Promise<void> {
   } catch (err) {
     // Refused (it was marked on the page first, or the task ended): nothing
     // to send again. A link that is down stays `sending`.
+    // Sent twice, by the check and by a check-in that found it `sending`:
+    // the other one arrived, and what it set stands.
+    if (err instanceof Refused && (await byName(ctx, CHECK, String(p.name)))?.properties.status !== "sending") return;
     if (err instanceof Refused) await edit(ctx, check.ref_id, { status: "failed", why: `Stakwork did not take the check's verdict: ${whyOf(err)}` });
     throw err;
   }

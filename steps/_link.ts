@@ -39,6 +39,7 @@ export const STAKWORK = {
   handOut: "stakwork/stakwork/hand-out",
   changed: "stakwork/stakwork/changed",
   cancelTask: "stakwork/stakwork/cancel-task",
+  liveTicket: "stakwork/stakwork/live-ticket",
   review: "stakwork/stakwork/review",
   taskFile: "stakwork/stakwork/task-file",
   skills: "stakwork/stakwork/skills",
