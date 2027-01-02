@@ -17,6 +17,10 @@ import { askHere, onCopy } from "./_practice.js";
  * that is switched off) fails the step with its reason. A link that is down
  * is not a refusal: the run waits, and the check-in tries again.
  *
+ * Work done live on a paired device here names it in `show.device`: only
+ * that device may join the worker's room (steps/live-ticket.ts), and its id
+ * stays on this box.
+ *
  * On a journey's throwaway copy of this box, the work is a try here
  * instead (steps/_practice.ts): the journey's people take it, and nothing
  * goes to Stakwork.
@@ -46,7 +50,8 @@ export default defineStep({
       // answer is being recorded. It waits for it instead of handing out.
       if (await startPending(ctx, cfg.workflow)) return { status: "open", id };
       if (cfg.job && cfg.files?.length) throw new Error("task_files: a job's files are not sent to Stakwork: name the run's own files");
-      const made = await create(ctx, ASK, { name: id, skill: cfg.task, workflow: cfg.workflow, run_id: cfg.runId, path: cfg.path, status: "handing", made_at: Date.now() });
+      const device = deviceOf(cfg.show);
+      const made = await create(ctx, ASK, { name: id, skill: cfg.task, workflow: cfg.workflow, run_id: cfg.runId, path: cfg.path, ...(device ? { device } : {}), status: "handing", made_at: Date.now() });
       ask = await byName(ctx, ASK, id);
       if (!ask) throw new Error(`stakwork/client: the ask ${id} was not made`);
       // Another ask of this step is handing it out at this moment.
@@ -57,6 +62,19 @@ export default defineStep({
     return answerOf(ask);
   },
 });
+
+/** The paired device here that a live task is about: `show.device`. */
+const deviceOf = (show: unknown): string | undefined => {
+  const device = (show as { device?: unknown } | null | undefined)?.device;
+  return typeof device === "string" && device ? device : undefined;
+};
+
+/** What the worker is shown: all but the device's id, which stays here. */
+const shownOf = (show: unknown): unknown => {
+  if (!deviceOf(show)) return show ?? null;
+  const { device: _here, ...rest } = show as Record<string, unknown>;
+  return rest;
+};
 
 /** Hand the task to Stakwork's box. Its `key` is this ask's id, so a
  *  hand-out tried again answers the same task. */
@@ -80,7 +98,7 @@ async function handOut(ctx: any, ask: Node, cfg: { task: string; show?: unknown;
   try {
     out = await stakwork(ctx, STAKWORK.handOut, {
       skill: cfg.task,
-      show: cfg.show ?? null,
+      show: shownOf(cfg.show),
       ...(files.length ? { files } : {}),
       ...(cfg.withinHours !== undefined ? { withinHours: cfg.withinHours } : {}),
       ...(cfg.copies !== undefined ? { copies: cfg.copies } : {}),
